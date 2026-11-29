@@ -600,6 +600,7 @@ sectie("Extra's: verzekering, geluidsstudio, grader, draaivergunning");
   test("standaard uit: geluidsstudio", !P.stapVoorOpzet(st("Geluidsstudio en mixer reserveren"), uit));
   test("standaard uit: AAF naar geluidsstudio", !P.stapVoorOpzet(st("AAF + referentie naar geluidsstudio sturen", "post"), uit));
   test("standaard uit: grading", !P.stapVoorOpzet(st("Grading", "post"), uit));
+  test("standaard uit: grading bij externe partij", !P.stapVoorOpzet(st("Grading bij externe partij", "post"), uit));
   test("standaard uit: draaivergunning", !P.stapVoorOpzet(st("Draaivergunning / toestemming gemeente aanvragen"), uit));
   test("kleurcorrectie zelf blijft", P.stapVoorOpzet(st("Kleurcorrectie en geluid afmixen", "post"), uit));
   test("crew boeken blijft", P.stapVoorOpzet(st("Crew boeken (gaffer, geluid, styling, MUA, runner)"), uit));
@@ -621,6 +622,33 @@ sectie("Extra's: verzekering, geluidsstudio, grader, draaivergunning");
   test("vergunning aan zonder bewaarde taak → nieuwe taak 21 dagen voor draaidag", vt && vt.extraTaak === "vergunning" && vt.dueDate && vt.dueDate < "2026-12-14");
   const weer = P.pasOpzetToe(verg, { vergunningNodig: false }, { vandaag: "2026-11-22", nieuwId });
   test("en weer uit → weg", !heeft(weer, /Draaivergunning/));
+}
+
+sectie("Grading (extern) en onderdelen in de pas");
+{
+  test("grading-onderdeel heet Grading (extern)", P.ONDERDELEN.flatMap(g => g.items).find(i => i.id === "grading").label === "Grading (extern)");
+  const o1 = P.extrasUitOnderdelen({ ...P.EXTRA_STANDAARD_UIT }, ["kleurcorrectie", "grading"]);
+  test("grading aangevinkt → extra aan", o1.graderNodig === true);
+  test("verzekering niet aangevinkt → blijft uit", o1.verzekeringNodig === false);
+  test("vergunning (geen onderdeel) blijft wat hij was", o1.vergunningNodig === false);
+  const o2 = P.extrasUitOnderdelen({ graderNodig: true, verzekeringNodig: true }, ["verzekering"]);
+  test("grading uitgevinkt → extra uit", o2.graderNodig === false && o2.verzekeringNodig === true);
+  const g = P.STANDAARD_SJABLONEN.find(x => x.id === "commercial-groot");
+  const proj = P.maakProjectUitSjabloon(g, { naam: "G", draaidag: "2026-12-14", opleverdatum: "2027-01-08", vandaag: "2026-11-22", nieuwId });
+  const kaal = { ...proj, items: proj.items.filter(i => !/grading/i.test(i.name)), project: { ...proj.project, opzet: { ...P.EXTRA_STANDAARD_UIT } } };
+  const aan = P.pasOpzetToe(kaal, { graderNodig: true }, { vandaag: "2026-11-22", nieuwId });
+  const t = aan.items.find(i => i.extraTaak === "grading");
+  test("grading aanzetten → 'Grading bij externe partij' met stappen", t && t.name === "Grading bij externe partij" && t.substappen.length === 4 && t.category === "post");
+}
+
+sectie("Sjabloonstap Grading wordt Grading bij externe partij");
+{
+  const g = P.STANDAARD_SJABLONEN.find(x => x.id === "commercial-groot");
+  const proj = P.maakProjectUitSjabloon(g, { naam: "G", draaidag: "2026-12-14", opleverdatum: "2027-01-08", vandaag: "2026-11-22", nieuwId });
+  const na = P.pasOnderdelenToe(proj, ["grading", "kleurcorrectie"], { draaidag: "2026-12-14", vandaag: "2026-11-22", nieuwId });
+  const gr = na.items.filter(i => i.onderdeelId === "grading");
+  test("één gradingtaak, hernoemd", gr.length === 1 && gr[0].name === "Grading bij externe partij");
+  test("met de stappen voor de externe grader", gr[0].substappen.length === 4);
 }
 
 samenvatting();

@@ -25,7 +25,7 @@ import { herkenUitOfferte, leesIntake } from "../lib/intake-logica";
 import { eigenPostSleutels, maakNacalculatie, nacalculatieInzichten, vulBezettingUitOfferte, werkelijkUitBezetting } from "../lib/offerte-pdf-logica";
 import { kiesOfferteVersie, synchroniseerPlekken, voegOfferteVersieToe } from "../lib/offerte-versies-logica";
 import { laadPdfjs } from "../lib/pdf-worker";
-import { REGEL_ZELF, STANDAARD_SJABLONEN, aanvraagNaarOfferte, bewaarKetenInSjabloon, kiesSjabloon, leesPlanningUitTaken, leidAfhankelijkhedenAf, maakAanvraag, maakLosProject, maakOfferte, maakProjectUitSjabloon, normaliseerDeliverables, normaliseerMarge, offerteAfgewezen, offerteAkkoord, offerteNagevraagd, onthoudContact, onthoudPlanningNamen, pasLeerVoorstellenToe, pasOnderdelenToe, pasOpzetToe, projectStatus, registreerGebruik, schuifKeten, schuifPlanning, synchroniseerBuyoutHerinneringen, tijdMin, vergelijkPlanning, verschuifProject, verwijderVoorganger, voegVoorgangerToe, zetAfhankelijkheid, zetDraaidagen, zetDuur, zetEigenVrijeDagen, zetOfferteDeadline, zetWachtDagen } from "../lib/projecten-logica";
+import { extrasUitOnderdelen, standaardOpzet, REGEL_ZELF, STANDAARD_SJABLONEN, aanvraagNaarOfferte, bewaarKetenInSjabloon, kiesSjabloon, leesPlanningUitTaken, leidAfhankelijkhedenAf, maakAanvraag, maakLosProject, maakOfferte, maakProjectUitSjabloon, normaliseerDeliverables, normaliseerMarge, offerteAfgewezen, offerteAkkoord, offerteNagevraagd, onthoudContact, onthoudPlanningNamen, pasLeerVoorstellenToe, pasOnderdelenToe, pasOpzetToe, projectStatus, registreerGebruik, schuifKeten, schuifPlanning, synchroniseerBuyoutHerinneringen, tijdMin, vergelijkPlanning, verschuifProject, verwijderVoorganger, voegVoorgangerToe, zetAfhankelijkheid, zetDraaidagen, zetDuur, zetEigenVrijeDagen, zetOfferteDeadline, zetWachtDagen } from "../lib/projecten-logica";
 import { isInMijnDag, nieuweTaak, normaliseerHerhaling, ontleedSnelleInvoer, planDatum, vandaagStr, vinkTaak } from "../lib/taken-logica";
 import Head from "next/head";
 import Link from "next/link";
@@ -976,7 +976,8 @@ export default function TakenApp() {
         return (
           <OnderdelenSheet lijst={lijst} sjabloon={sjabloon} vandaag={vandaag} sluit={() => setSheet(null)}
             toepassen={(onderdelen, meetings, deliverables, eigenPlanning) => {
-              zetLijst("werk", pasOnderdelenToe(lijstVan("werk", lijst.id), onderdelen, { draaidag: lijst.project.draaidag, vandaag, meetings, deliverables, eigenPlanning, wie: ik, nieuwId: uid }));
+              const na = pasOnderdelenToe(lijstVan("werk", lijst.id), onderdelen, { draaidag: lijst.project.draaidag, vandaag, meetings, deliverables, eigenPlanning, wie: ik, nieuwId: uid });
+              zetLijst("werk", { ...na, project: { ...na.project, opzet: extrasUitOnderdelen(standaardOpzet(na.project), onderdelen) } });
               // Nieuwe eigen afspraken onthouden bij het sjabloon (voor de suggesties).
               const oudeIds = new Set((lijst.project.eigenPlanning || []).map(e => e.id));
               const nieuwe = eigenPlanning.filter(e => !oudeIds.has(e.id));

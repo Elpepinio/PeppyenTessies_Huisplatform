@@ -1,7 +1,7 @@
 import { datumKortNl, herkenUitOfferte, leesIntake } from "../../lib/intake-logica";
 import { compacteSpecificatie, korteProjectnaam } from "../../lib/offerte-pdf-logica";
 import { openVersies } from "../../lib/offerte-versies-logica";
-import { DELIVERABLE_KANALEN, FASES, FORMATEN, ONDERDELEN, REGEL_ZELF, stapVoorOpzet, EXTRA_STANDAARD_UIT, SOORTEN, STANDAARD_FORMATEN, isVrijeDag, leesPlanningUitTaken, normaliseerDeliverables, planningSuggesties, postOnderdeelIds, regelZelfIds, sorteerStappen, standaardMeetings, standaardOnderdelen, standaardOpzet, stapDatum, telVerdwijnendeTaken } from "../../lib/projecten-logica";
+import { DELIVERABLE_KANALEN, FASES, FORMATEN, ONDERDELEN, REGEL_ZELF, stapVoorOpzet, extrasUitOnderdelen, EXTRA_STANDAARD_UIT, SOORTEN, STANDAARD_FORMATEN, isVrijeDag, leesPlanningUitTaken, normaliseerDeliverables, planningSuggesties, postOnderdeelIds, regelZelfIds, sorteerStappen, standaardMeetings, standaardOnderdelen, standaardOpzet, stapDatum, telVerdwijnendeTaken } from "../../lib/projecten-logica";
 import { plusDagen } from "../../lib/taken-logica";
 import { AkkoordVersieKeuze, OffertePdfKnop, SpecificatieSamenvatting } from "./begroting";
 import { C, S, SheetKop, datumKort, uid } from "./gedeeld";
@@ -412,7 +412,7 @@ export function NieuwProjectSheet({ sjablonen, klanten, vandaag, startSjabloonId
         <p style={{ ...S.sectieKop, marginTop: 18 }}>📦 Deliverables</p>
         <DeliverablesKiezer waarde={deliverables} zet={setDeliverables} />
         <p style={{ ...S.sectieKop, marginTop: 18 }}>🧩 Wat is er nodig voor deze productie?</p>
-        <OnderdelenKiezer gekozen={onderdelen} setGekozen={setOnderdelen} meetings={meetings} zonderPost={!opzet.postDoorOns} opzet={opzet}
+        <OnderdelenKiezer gekozen={onderdelen} setGekozen={(ids) => { setOnderdelen(ids); setOpzetState(o => ({ ...o, ...extrasUitOnderdelen(o, ids) })); }} meetings={meetings} zonderPost={!opzet.postDoorOns} opzet={opzet}
           eigenPlanning={eigenPlanning} setEigenPlanning={setEigenPlanning} suggesties={planningSuggesties(sjabloon, eigenPlanning)} draaidag={draaidag}
           setMeetings={(m) => { setMeetings(m); setPpmAangepast(true); }} />
         {teLaat > 0 && (
@@ -440,7 +440,7 @@ export function NieuwProjectSheet({ sjablonen, klanten, vandaag, startSjabloonId
 // ════════════════════════════════════════════════════════════════════
 export function OnderdelenKiezer({ gekozen, setGekozen, meetings, setMeetings, eigenPlanning = null, setEigenPlanning, suggesties = [], draaidag, zonderPost = false, opzet = {} }) {
   const verborgen = new Set(REGEL_ZELF.filter(r => opzet[r.vlag] === false && r.groep).map(r => r.groep));
-  const verborgenIds = new Set(regelZelfIds(opzet));
+  const verborgenIds = new Set(regelZelfIds(Object.fromEntries(REGEL_ZELF.filter(r => !r.extra).map(r => [r.vlag, opzet[r.vlag]]))));
   const aan = new Set(gekozen);
   const zet = (id) => { const n = new Set(aan); n.has(id) ? n.delete(id) : n.add(id); setGekozen([...n]); };
   return (
