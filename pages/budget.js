@@ -2716,7 +2716,7 @@ export default function BudgetApp() {
                     <div style={{ background:C.card, borderRadius:3, height:5 }}>
                       <div style={{ height:"100%", width:`${pct}%`, background:bal<0?C.red:ACC_COL[acc.id], borderRadius:3, transition:"width .4s" }}/>
                     </div>
-                    {isGez && <BijstortKnop bijst={bijst} setBijst={setBijst} names={names} C={C} S={S}/>}
+                    {isGez && <BijstortKnop bijst={bijst} setBijst={setBijst} names={names} C={C} S={S} selectedMonth={selectedMonth}/>}
                   </div>
                 );
               })}
@@ -3329,7 +3329,7 @@ function Label({ children, C }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 // BIJSTORT KNOP — inline op dashboard gezamenlijke kaart
 // ═══════════════════════════════════════════════════════════════════════════════
-function BijstortKnop({ bijst, setBijst, names, C, S }) {
+function BijstortKnop({ bijst, setBijst, names, C, S, selectedMonth }) {
   const [open,    setOpen]    = useState(false);
   const [bedrag,  setBedrag]  = useState("");
   const [door,    setDoor]    = useState("p1");
