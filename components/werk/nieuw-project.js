@@ -1,7 +1,7 @@
 import { datumKortNl, herkenUitOfferte, leesIntake } from "../../lib/intake-logica";
 import { compacteSpecificatie, korteProjectnaam } from "../../lib/offerte-pdf-logica";
 import { openVersies } from "../../lib/offerte-versies-logica";
-import { DELIVERABLE_KANALEN, FASES, FORMATEN, ONDERDELEN, REGEL_ZELF, stapVoorOpzet, SOORTEN, STANDAARD_FORMATEN, isVrijeDag, leesPlanningUitTaken, normaliseerDeliverables, planningSuggesties, postOnderdeelIds, regelZelfIds, sorteerStappen, standaardMeetings, standaardOnderdelen, standaardOpzet, stapDatum, telVerdwijnendeTaken } from "../../lib/projecten-logica";
+import { DELIVERABLE_KANALEN, FASES, FORMATEN, ONDERDELEN, REGEL_ZELF, stapVoorOpzet, EXTRA_STANDAARD_UIT, SOORTEN, STANDAARD_FORMATEN, isVrijeDag, leesPlanningUitTaken, normaliseerDeliverables, planningSuggesties, postOnderdeelIds, regelZelfIds, sorteerStappen, standaardMeetings, standaardOnderdelen, standaardOpzet, stapDatum, telVerdwijnendeTaken } from "../../lib/projecten-logica";
 import { plusDagen } from "../../lib/taken-logica";
 import { AkkoordVersieKeuze, OffertePdfKnop, SpecificatieSamenvatting } from "./begroting";
 import { C, S, SheetKop, datumKort, uid } from "./gedeeld";
@@ -280,10 +280,13 @@ export function NieuwProjectSheet({ sjablonen, klanten, vandaag, startSjabloonId
   const [oplever, setOplever] = useState(h0.opleverdatum || null); // null = automatisch (draaidag + doorlooptijd)
   const [verledenNaarVandaag, setVerledenNaarVandaag] = useState(true);
   const [opleverOnbekend, setOpleverOnbekend] = useState(false);
-  const [opzet, setOpzetState] = useState({ draaidagen: h0.draaidagen || 1, prelight: h0.prelight || "geen", postDoorOns: h0.postDoorOns !== false, castDoorOns: true, locatieDoorOns: true });
+  const [opzet, setOpzetState] = useState({ draaidagen: h0.draaidagen || 1, prelight: h0.prelight || "geen", postDoorOns: h0.postDoorOns !== false, castDoorOns: true, locatieDoorOns: true, ...EXTRA_STANDAARD_UIT });
   const zonderPost = (ids, o) => { const uit = new Set([...(o.postDoorOns ? [] : postOnderdeelIds()), ...regelZelfIds(o)]); return ids.filter(id => !uit.has(id)); };
   const [onderdelen, setOnderdelen] = useState(() => zonderPost([...new Set([...standaardOnderdelen(sjabloon), ...(h0.onderdelen || [])])], opzet));
-  const setOpzet = (v) => { const n = { ...opzet, ...v }; setOpzetState(n); if (v.postDoorOns === false || v.castDoorOns === false || v.locatieDoorOns === false) setOnderdelen(o => zonderPost(o, n)); };
+  const setOpzet = (v) => { const n = { ...opzet, ...v }; setOpzetState(n); if (Object.values(v).includes(false)) setOnderdelen(o => zonderPost(o, n));
+    // Extra weer aan → bijbehorend onderdeel (bv. Grading) weer aanvinken.
+    const aan = REGEL_ZELF.filter(r => v[r.vlag] === true).flatMap(r => r.ids);
+    if (aan.length) setOnderdelen(o => [...new Set([...o, ...aan])]); };
   const [deliverables, setDeliverables] = useState(() => normaliseerDeliverables(vanOfferte?.project?.deliverables || (Object.keys(h0.deliverables || {}).length ? h0.deliverables : null) || sjabloon?.laatsteDeliverables || {}));
   const hNu = leesIntake(intakeTekst, { vandaag, klanten });
   const hOpties = (hNu.draaidagOpties || hNu.opleverOpties) ? hNu : h0;
@@ -436,12 +439,14 @@ export function NieuwProjectSheet({ sjablonen, klanten, vandaag, startSjabloonId
 // Kickoff en PPM krijgen een datum en tijd zodra ze aan staan.
 // ════════════════════════════════════════════════════════════════════
 export function OnderdelenKiezer({ gekozen, setGekozen, meetings, setMeetings, eigenPlanning = null, setEigenPlanning, suggesties = [], draaidag, zonderPost = false, opzet = {} }) {
-  const verborgen = new Set(REGEL_ZELF.filter(r => opzet[r.vlag] === false).map(r => r.groep));
+  const verborgen = new Set(REGEL_ZELF.filter(r => opzet[r.vlag] === false && r.groep).map(r => r.groep));
+  const verborgenIds = new Set(regelZelfIds(opzet));
   const aan = new Set(gekozen);
   const zet = (id) => { const n = new Set(aan); n.has(id) ? n.delete(id) : n.add(id); setGekozen([...n]); };
   return (
     <div>
-      {ONDERDELEN.filter(g => !(zonderPost && g.fase === "post") && !verborgen.has(g.groep)).map(g => {
+      {ONDERDELEN.filter(g => !(zonderPost && g.fase === "post") && !verborgen.has(g.groep))
+        .map(g => ({ ...g, items: g.items.filter(i => !verborgenIds.has(i.id)) })).filter(g => g.items.length).map(g => {
         const ids = g.items.map(i => i.id);
         const allesAan = ids.every(id => aan.has(id));
         return (

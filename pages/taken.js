@@ -668,11 +668,14 @@ export default function TakenApp() {
             zetDeadline={(datum) => { wijzigLijst("werk", lijst.id, l => zetOfferteDeadline(l, datum, { wie: ik })); meld(`📅 Offerte uiterlijk ${datumKort(datum).toLowerCase()}`); }}
             zetOpzet={(opzet) => {
               const wasExtern = lijst.project?.opzet?.postDoorOns === false;
-              const weerAan = REGEL_ZELF.find(r => opzet[r.vlag] === true && lijst.project?.opzet?.[r.vlag] === false && !(lijst.project?.opzet?.[r.bewaarIn] || []).length);
+              const oudO = lijst.project?.opzet || {};
+              const weerAan = REGEL_ZELF.find(r => opzet[r.vlag] === true && oudO[r.vlag] === false);
+              const nuUit = REGEL_ZELF.find(r => opzet[r.vlag] === false && oudO[r.vlag] !== false);
               wijzigLijst(weergave.ruimte, lijst.id, l => pasOpzetToe(l, opzet, { vandaag, wie: ik, nieuwId: uid }));
               meld(opzet.postDoorOns && wasExtern ? "🎞️ Post weer bij ons — zet montage, grading en mix aan bij 🧩 Onderdelen"
-                : weerAan ? `${weerAan.label} weer bij ons — kies wat er nodig is bij 🧩 Onderdelen`
-                : opzet.castDoorOns === false || opzet.locatieDoorOns === false ? "⚙️ Opzet bijgewerkt — open taken daarvoor zijn weggehaald" : "⚙️ Opzet bijgewerkt");
+                : weerAan?.extra ? `${weerAan.label} aan — staat in de planning`
+                : weerAan && !(oudO[weerAan.bewaarIn] || []).length ? `${weerAan.label} weer bij ons — kies wat er nodig is bij 🧩 Onderdelen`
+                : nuUit ? `${nuUit.label} uit — open taken daarvoor zijn weggehaald` : "⚙️ Opzet bijgewerkt");
             }}
             openAkkoord={() => setSheet({ soort: "akkoord", listId: lijst.id })}
             openAfwijzen={() => setSheet({ soort: "afwijzen", listId: lijst.id })}

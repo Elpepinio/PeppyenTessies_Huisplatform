@@ -591,4 +591,36 @@ sectie("Planningsvoorbeeld volgt de opzet");
   test("groot sjabloon: precies casting en locatie eruit", g.stappen.length - over.length === 2 && !over.some(x => /casting|^locatie/i.test(x.tekst)));
 }
 
+sectie("Extra's: verzekering, geluidsstudio, grader, draaivergunning");
+{
+  const g = P.STANDAARD_SJABLONEN.find(x => x.id === "commercial-groot");
+  const st = (tekst, fase = "pre") => ({ tekst, fase });
+  const uit = P.EXTRA_STANDAARD_UIT;
+  test("standaard uit: verzekering", !P.stapVoorOpzet(st("Productieverzekering regelen"), uit));
+  test("standaard uit: geluidsstudio", !P.stapVoorOpzet(st("Geluidsstudio en mixer reserveren"), uit));
+  test("standaard uit: AAF naar geluidsstudio", !P.stapVoorOpzet(st("AAF + referentie naar geluidsstudio sturen", "post"), uit));
+  test("standaard uit: grading", !P.stapVoorOpzet(st("Grading", "post"), uit));
+  test("standaard uit: draaivergunning", !P.stapVoorOpzet(st("Draaivergunning / toestemming gemeente aanvragen"), uit));
+  test("kleurcorrectie zelf blijft", P.stapVoorOpzet(st("Kleurcorrectie en geluid afmixen", "post"), uit));
+  test("crew boeken blijft", P.stapVoorOpzet(st("Crew boeken (gaffer, geluid, styling, MUA, runner)"), uit));
+  test("verzekering-onderdeel valt uit de keuze", P.regelZelfIds(uit).includes("verzekering") && P.regelZelfIds(uit).includes("grading"));
+  test("oudere projecten: extra's gelden als aan", P.standaardOpzet({ opzet: {} }).verzekeringNodig === true);
+
+  const proj = P.maakProjectUitSjabloon(g, { naam: "G", draaidag: "2026-12-14", opleverdatum: "2027-01-08", vandaag: "2026-11-22", nieuwId });
+  const heeft = (l, re) => l.items.some(i => !i.checked && re.test(i.name));
+  const start = P.pasOpzetToe(proj, { ...uit }, { vandaag: "2026-11-22", nieuwId });
+  test("bij start weg: verzekering, studio, grading, vergunning",
+    !heeft(start, /verzekering/i) && !heeft(start, /geluidsstudio/i) && !heeft(start, /^Grading$/) && !heeft(start, /vergunning/i));
+  const aan = P.pasOpzetToe(start, { verzekeringNodig: true }, { vandaag: "2026-11-22", nieuwId });
+  test("verzekering aanzetten → taak terug", heeft(aan, /Productieverzekering regelen/));
+  test("en maar één keer", aan.items.filter(i => /Productieverzekering/.test(i.name)).length === 1);
+  // Project gestart zonder ze ooit te hebben (niets bewaard) → verse taak
+  const kaal = { ...proj, items: proj.items.filter(i => !/vergunning/i.test(i.name)), project: { ...proj.project, opzet: { ...uit } } };
+  const verg = P.pasOpzetToe(kaal, { vergunningNodig: true }, { vandaag: "2026-11-22", nieuwId });
+  const vt = verg.items.find(i => /Draaivergunning/.test(i.name));
+  test("vergunning aan zonder bewaarde taak → nieuwe taak 21 dagen voor draaidag", vt && vt.extraTaak === "vergunning" && vt.dueDate && vt.dueDate < "2026-12-14");
+  const weer = P.pasOpzetToe(verg, { vergunningNodig: false }, { vandaag: "2026-11-22", nieuwId });
+  test("en weer uit → weg", !heeft(weer, /Draaivergunning/));
+}
+
 samenvatting();

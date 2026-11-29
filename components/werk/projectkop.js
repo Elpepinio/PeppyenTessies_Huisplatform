@@ -264,7 +264,7 @@ export function OpzetKiezer({ opzet, zet }) {
         <button aria-pressed={!opzet.postDoorOns} onClick={() => zet({ postDoorOns: false })} style={{ ...S.chip(!opzet.postDoorOns), padding: "5px 10px", fontSize: 12 }}>Doet een ander</button>
       </div>
       {!opzet.postDoorOns && <p style={S.hint}>Geen montage-, grading- of mixtaken; wel "footage overdragen" de dag na het draaien.</p>}
-      {REGEL_ZELF.map(r => {
+      {REGEL_ZELF.filter(r => !r.extra).map(r => {
         const aan = opzet[r.vlag] !== false;
         return (
           <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
@@ -274,7 +274,17 @@ export function OpzetKiezer({ opzet, zet }) {
           </div>
         );
       })}
-      {REGEL_ZELF.some(r => opzet[r.vlag] === false) && <p style={S.hint}>Geen taken voor {REGEL_ZELF.filter(r => opzet[r.vlag] === false).map(r => r.id).join(" en ")} in de planning.</p>}
+      {REGEL_ZELF.some(r => !r.extra && opzet[r.vlag] === false) && <p style={S.hint}>Geen taken voor {REGEL_ZELF.filter(r => !r.extra && opzet[r.vlag] === false).map(r => r.id).join(" en ")} in de planning.</p>}
+      <div style={{ marginTop: 10 }}>
+        <span style={{ fontSize: 13, fontWeight: 700 }}>➕ Extra's</span>
+        <span style={{ fontSize: 12, color: C.muted }}> — tik aan wat deze productie nodig heeft</span>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+          {REGEL_ZELF.filter(r => r.extra).map(r => {
+            const aan = opzet[r.vlag] === true;
+            return <button key={r.id} aria-pressed={aan} onClick={() => zet({ [r.vlag]: !aan })} style={{ ...S.chip(aan), padding: "5px 10px", fontSize: 12 }}>{aan ? "✓ " : ""}{r.label}</button>;
+          })}
+        </div>
+      </div>
     </div>
   );
 }
@@ -287,7 +297,7 @@ export function OpzetRegel({ p, zetOpzet }) {
     <div style={{ marginTop: 8 }}>
       <button onClick={() => setOpen(!open)} style={{ ...S.rij, padding: "4px 0", borderBottom: "none" }} aria-label="Opzet productie">
         <span style={{ fontSize: 12, flex: 1, color: C.muted }}>
-          ⚙️ {draaidagenVan(p).length ? `${draaidagenVan(p).length} ${draaidagenVan(p).length === 1 ? "draaidag" : "draaidagen"}` : "nog geen draaidag"} · {o.prelight === "geen" ? "geen prelight" : `prelight: ${pre?.label.toLowerCase()}`} · post {o.postDoorOns ? "door ons" : "door een ander"}{REGEL_ZELF.filter(r => o[r.vlag] === false).map(r => ` · geen ${r.id}`).join("")}
+          ⚙️ {draaidagenVan(p).length ? `${draaidagenVan(p).length} ${draaidagenVan(p).length === 1 ? "draaidag" : "draaidagen"}` : "nog geen draaidag"} · {o.prelight === "geen" ? "geen prelight" : `prelight: ${pre?.label.toLowerCase()}`} · post {o.postDoorOns ? "door ons" : "door een ander"}{REGEL_ZELF.filter(r => !r.extra && o[r.vlag] === false).map(r => ` · geen ${r.id}`).join("")}{REGEL_ZELF.filter(r => r.extra && o[r.vlag] !== false).map(r => ` · ${r.label.slice(r.label.indexOf(" ") + 1).toLowerCase()}`).join("")}
         </span>
         <ChevronDown size={14} color={C.licht} style={{ transform: open ? "none" : "rotate(-90deg)" }} />
       </button>
