@@ -1,7 +1,7 @@
 import { datumKortNl, herkenUitOfferte, leesIntake } from "../../lib/intake-logica";
 import { compacteSpecificatie, korteProjectnaam } from "../../lib/offerte-pdf-logica";
 import { openVersies } from "../../lib/offerte-versies-logica";
-import { DELIVERABLE_KANALEN, FASES, FORMATEN, ONDERDELEN, REGEL_ZELF, SOORTEN, STANDAARD_FORMATEN, isVrijeDag, leesPlanningUitTaken, normaliseerDeliverables, planningSuggesties, postOnderdeelIds, regelZelfIds, sorteerStappen, standaardMeetings, standaardOnderdelen, standaardOpzet, stapDatum, telVerdwijnendeTaken } from "../../lib/projecten-logica";
+import { DELIVERABLE_KANALEN, FASES, FORMATEN, ONDERDELEN, REGEL_ZELF, stapVoorOpzet, SOORTEN, STANDAARD_FORMATEN, isVrijeDag, leesPlanningUitTaken, normaliseerDeliverables, planningSuggesties, postOnderdeelIds, regelZelfIds, sorteerStappen, standaardMeetings, standaardOnderdelen, standaardOpzet, stapDatum, telVerdwijnendeTaken } from "../../lib/projecten-logica";
 import { plusDagen } from "../../lib/taken-logica";
 import { AkkoordVersieKeuze, OffertePdfKnop, SpecificatieSamenvatting } from "./begroting";
 import { C, S, SheetKop, datumKort, uid } from "./gedeeld";
@@ -313,7 +313,7 @@ export function NieuwProjectSheet({ sjablonen, klanten, vandaag, startSjabloonId
   }
   const doorlooptijd = sjabloon.standaardDoorlooptijd || 14;
   const opleverdatum = (!opleverOnbekend && oplever) || (draaidag ? plusDagen(draaidag, doorlooptijd) : "");
-  const voorbeeld = draaidag ? sorteerStappen(sjabloon.stappen, sjabloon.standaardDoorlooptijd || 14).map(st => ({ st, d: stapDatum(st, { draaidag, opleverdatum }) })) : [];
+  const voorbeeld = draaidag ? sorteerStappen(sjabloon.stappen, sjabloon.standaardDoorlooptijd || 14).filter(st => stapVoorOpzet(st, opzet)).map(st => ({ st, d: stapDatum(st, { draaidag, opleverdatum }) })) : [];
   const teLaat = voorbeeld.filter(x => x.d < vandaag).length;
   // Meerdere offertes open? Dan eerst kiezen welke akkoord is.
   const versiesOpen = vanOfferte ? openVersies(vanOfferte.project) : [];

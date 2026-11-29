@@ -577,4 +577,18 @@ sectie("Oplevering nog onbekend");
   test("bekende oplevering schuift niet mee met de draaidag", d.project.opleverdatum === "2026-12-24");
 }
 
+sectie("Planningsvoorbeeld volgt de opzet");
+{
+  const st = (tekst, fase = "pre") => ({ tekst, fase });
+  test("casting valt weg bij cast niet door ons", !P.stapVoorOpzet(st("Casting organiseren en cast boeken"), { castDoorOns: false }));
+  test("locatiescout valt weg bij locatie niet door ons", !P.stapVoorOpzet(st("Locatiescout + locatiecontract"), { locatieDoorOns: false }));
+  test("crew boeken blijft", P.stapVoorOpzet(st("Crew boeken (gaffer, geluid, styling, MUA, runner)"), { castDoorOns: false, locatieDoorOns: false }));
+  test("casting blijft als wij cast regelen", P.stapVoorOpzet(st("Casting organiseren en cast boeken"), { castDoorOns: true }));
+  test("montage valt weg bij post door een ander", !P.stapVoorOpzet(st("Eerste montage", "post"), { postDoorOns: false }));
+  test("factuur blijft bij post door een ander", P.stapVoorOpzet(st("Factuur sturen", "post"), { postDoorOns: false }));
+  const g = P.STANDAARD_SJABLONEN.find(x => x.id === "commercial-groot");
+  const over = g.stappen.filter(x => P.stapVoorOpzet(x, { castDoorOns: false, locatieDoorOns: false }));
+  test("groot sjabloon: precies casting en locatie eruit", g.stappen.length - over.length === 2 && !over.some(x => /casting|^locatie/i.test(x.tekst)));
+}
+
 samenvatting();
