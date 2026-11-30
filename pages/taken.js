@@ -26,7 +26,7 @@ import { eigenPostSleutels, maakNacalculatie, nacalculatieInzichten, vulBezettin
 import { kiesOfferteVersie, synchroniseerPlekken, voegOfferteVersieToe } from "../lib/offerte-versies-logica";
 import { laadPdfjs } from "../lib/pdf-worker";
 import { extrasUitOnderdelen, standaardOpzet, REGEL_ZELF, STANDAARD_SJABLONEN, aanvraagNaarOfferte, bewaarKetenInSjabloon, kiesSjabloon, leesPlanningUitTaken, leidAfhankelijkhedenAf, maakAanvraag, maakLosProject, maakOfferte, maakProjectUitSjabloon, normaliseerDeliverables, normaliseerMarge, offerteAfgewezen, offerteAkkoord, offerteNagevraagd, onthoudContact, onthoudPlanningNamen, pasLeerVoorstellenToe, pasOnderdelenToe, pasOpzetToe, projectStatus, registreerGebruik, schuifKeten, schuifPlanning, synchroniseerBuyoutHerinneringen, tijdMin, vergelijkPlanning, verschuifProject, verwijderVoorganger, voegVoorgangerToe, zetAfhankelijkheid, zetDraaidagen, zetDuur, zetEigenVrijeDagen, zetOfferteDeadline, zetWachtDagen } from "../lib/projecten-logica";
-import { isInMijnDag, nieuweTaak, normaliseerHerhaling, ontleedSnelleInvoer, planDatum, vandaagStr, vinkTaak } from "../lib/taken-logica";
+import { recentAfgevinkt, zetTaakTerug, isInMijnDag, nieuweTaak, normaliseerHerhaling, ontleedSnelleInvoer, planDatum, vandaagStr, vinkTaak } from "../lib/taken-logica";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
@@ -39,6 +39,7 @@ import dynamic from "next/dynamic";
 const PlanningSheet = dynamic(() => import("../components/werk/planning").then(m => m.PlanningSheet), { ssr: false });
 const CallsheetSheet = dynamic(() => import("../components/werk/callsheet").then(m => m.CallsheetSheet), { ssr: false });
 const CijfersSheet = dynamic(() => import("../components/werk/cijfers").then(m => m.CijfersSheet), { ssr: false });
+const RecentAfgevinktSheet = dynamic(() => import("../components/werk/beheer").then(m => m.RecentAfgevinktSheet), { ssr: false });
 const BackupSheet = dynamic(() => import("../components/werk/beheer").then(m => m.BackupSheet), { ssr: false });
 const ImportSheet = dynamic(() => import("../components/werk/beheer").then(m => m.ImportSheet), { ssr: false });
 const KlantenSheet = dynamic(() => import("../components/werk/beheer").then(m => m.KlantenSheet), { ssr: false });
@@ -96,6 +97,7 @@ export default function TakenApp() {
 
   const thuisLijsten = useMemo(() => thuisAlle.filter(l => l.type === "todo"), [thuisAlle]);
   const werkLijsten = werk?.lists || [];
+  const recent = useMemo(() => recentAfgevinkt([...thuisLijsten.map(lijst => ({ ruimte: "thuis", lijst })), ...werkLijsten.map(lijst => ({ ruimte: "werk", lijst }))]), [thuisLijsten, werkLijsten]);
   const klanten = (werk?.klanten || []).filter(k => !k.gearchiveerd);
   const klantVan = (id) => (werk?.klanten || []).find(k => k.id === id);
   // Nog nooit iets aan de sjablonen veranderd? Dan gelden de standaard-
@@ -395,11 +397,14 @@ export default function TakenApp() {
     if (i.offerteNavraag && !i.checked) {
       // Offerte nagevraagd → volgende navraag over een week (of de gekozen periode).
       wijzigLijst(ruimte, listId, l => offerteNagevraagd({ ...l, items: l.items.map(x => (x.id === itemId ? vinkTaak(x, { wie: ik, vandaag }) : x)) }, vandaag));
-      meld(`📨 Genoteerd — volgende keer navragen: ${datumKort(vinkTaak(i, { vandaag }).dueDate)}`);
+      meld(`📨 Genoteerd — volgende keer navragen: ${datumKort(vinkTaak(i, { vandaag }).dueDate)}`, () => wijzigLijst(ruimte, listId, () => l));
       return;
     }
     wijzigTaak(ruimte, listId, itemId, x => vinkTaak(x, { wie: ik, vandaag }));
-    if (herhalend) meld(`🔁 Klaar — volgende keer: ${datumKort(vinkTaak(i, { vandaag }).dueDate || vinkTaak(i, { vandaag }).herinnering?.slice(0, 10))}`);
+    // Per ongeluk afgevinkt? Even "Ongedaan maken" (en later via Recent afgevinkt).
+    const terug = () => wijzigTaak(ruimte, listId, itemId, x => ({ ...x, ...zetTaakTerug(x, { wie: ik }) }));
+    if (herhalend) meld(`🔁 Klaar — volgende keer: ${datumKort(vinkTaak(i, { vandaag }).dueDate || vinkTaak(i, { vandaag }).herinnering?.slice(0, 10))}`, terug);
+    else if (!i.checked) meld(`✓ ${i.name.length > 32 ? i.name.slice(0, 31) + "…" : i.name}`, terug);
   }
   function verwijderTaak(ruimte, listId, itemId) {
     const l = lijstVan(ruimte, listId);
@@ -592,6 +597,7 @@ export default function TakenApp() {
           openAanvraag={() => setSheet("aanvraag")}
           openCijfers={() => setSheet("cijfers")}
           openBackup={() => setSheet("backup")}
+          openRecent={() => setSheet("recent")} recentAantal={recent.length}
           openAkkoord={(listId) => setSheet({ soort: "akkoord", listId })}
           openAfwijzen={(listId) => setSheet({ soort: "afwijzen", listId })}
           openSjablonen={() => setSheet("sjablonen")}
@@ -762,6 +768,8 @@ export default function TakenApp() {
             }} />
         );
       })()}
+      {sheet === "recent" && <RecentAfgevinktSheet items={recent} vandaag={vandaag} sluit={() => setSheet(null)}
+        terugzetten={(x) => { wijzigTaak(x.ruimte, x.lijst.id, x.item.id, t => zetTaakTerug(t, { wie: ik })); meld(`↩︎ "${x.item.name}" teruggezet`); }} />}
       {sheet === "backup" && <BackupSheet sluit={() => setSheet(null)} meld={meld} naHerstel={() => { lastWriteRef.current = 0; verversAlles(true); }} />}
       {sheet === "cijfers" && <CijfersSheet lijsten={werk?.lists || []} klanten={werk?.klanten || []} sluit={() => setSheet(null)} />}
       {sheet === "losProject" && (

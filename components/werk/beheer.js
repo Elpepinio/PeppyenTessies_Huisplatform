@@ -293,3 +293,51 @@ export function ImportSheet({ thuisLijsten, werkLijsten, werkStaat, chronoRef, s
     </div>
   );
 }
+
+// ── Recent afgevinkt: kort archief om per ongeluk afgevinkte taken terug te zetten ──
+export function RecentAfgevinktSheet({ items, terugzetten, sluit, vandaag }) {
+  const [filter, setFilter] = useState("");
+  const dagLabel = (ms) => {
+    const d = new Date(ms); const ds = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const gisteren = new Date(new Date(`${vandaag}T12:00:00`).getTime() - 86400000).toISOString().slice(0, 10);
+    return ds === vandaag ? "Vandaag" : ds === gisteren ? "Gisteren" : datumKort(ds);
+  };
+  const zichtbaar = items.filter(x => !filter || `${x.item.name} ${x.lijst.name}`.toLowerCase().includes(filter.toLowerCase()));
+  const groepen = [];
+  for (const x of zichtbaar) {
+    const l = dagLabel(x.op);
+    if (!groepen.length || groepen[groepen.length - 1].label !== l) groepen.push({ label: l, items: [] });
+    groepen[groepen.length - 1].items.push(x);
+  }
+  return (
+    <div style={S.sheetAchter} onClick={sluit}>
+      <div style={S.sheet} onClick={e => e.stopPropagation()} role="dialog" aria-label="Recent afgevinkt">
+        <SheetKop titel="↩️ Recent afgevinkt" sluit={sluit} />
+        <p style={{ ...S.hint, marginTop: 0 }}>Alles wat de laatste 14 dagen is afgevinkt. Tik op <strong>↩︎ Terug</strong> om een taak weer open te zetten; een herhalende taak gaat terug naar de vorige datum.</p>
+        {items.length > 6 && <input value={filter} onChange={e => setFilter(e.target.value)} placeholder="Zoeken…" aria-label="Zoeken in afgevinkt" style={{ ...S.inp, marginBottom: 8 }} />}
+        {!zichtbaar.length && <p style={{ ...S.hint, textAlign: "center", padding: "20px 0" }}>{items.length ? "Niets gevonden." : "Nog niets afgevinkt de laatste 14 dagen."}</p>}
+        {groepen.map(g => (
+          <div key={g.label}>
+            <p style={{ ...S.sectieKop, marginTop: 10 }}>{g.label}</p>
+            <div style={S.kaart}>
+              {g.items.map(x => (
+                <div key={`${x.lijst.id}-${x.item.id}`} style={{ ...S.rij, cursor: "default", boxSizing: "border-box" }}>
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <span style={{ fontSize: 14, textDecoration: x.herhalend ? "none" : "line-through", color: C.muted }}>{x.item.name}</span>
+                    <span style={{ display: "block", fontSize: 11, color: C.licht }}>
+                      {x.ruimte === "werk" ? "💼" : "🏠"} {x.lijst.name}
+                      {" · "}{new Date(x.op).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" })}
+                      {x.item.lastActionBy ? ` · ${x.item.lastActionBy}` : ""}
+                      {x.herhalend && x.item.vorigeKeer?.dueDate ? ` · 🔁 terug naar ${datumKort(x.item.vorigeKeer.dueDate).toLowerCase()}` : ""}
+                    </span>
+                  </span>
+                  <button onClick={() => terugzetten(x)} aria-label={`${x.item.name} terugzetten`} style={{ ...S.chip(false), padding: "5px 10px", fontSize: 12, flexShrink: 0, whiteSpace: "nowrap", marginRight: 4 }}>↩︎ Terug</button>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

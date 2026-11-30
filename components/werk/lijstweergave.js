@@ -12,7 +12,7 @@ import { Bell, Briefcase, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, H
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
-export function Overzicht({ openWerkplanning, afwezigheden = [], openAfwezigheid, ik, status, thuisLijsten, werkLijsten, werkStaat, klanten, klantVan, mailInfo, meldingen, aantal, open, nieuweLijst, openPin, openMail, openKlanten, openImport, openNieuwProject, openLosProject, openSjablonen, openOfferte, openAanvraag, openCijfers, openBackup, openAkkoord, openAfwijzen, zetMeldingenAan, vergrendel, kopieerAdres }) {
+export function Overzicht({ openRecent, recentAantal = 0, openWerkplanning, afwezigheden = [], openAfwezigheid, ik, status, thuisLijsten, werkLijsten, werkStaat, klanten, klantVan, mailInfo, meldingen, aantal, open, nieuweLijst, openPin, openMail, openKlanten, openImport, openNieuwProject, openLosProject, openSjablonen, openOfferte, openAanvraag, openCijfers, openBackup, openAkkoord, openAfwijzen, zetMeldingenAan, vergrendel, kopieerAdres }) {
   const openAantal = (l) => (l.items || []).filter(i => !i.checked).length;
   const [afgerondOpen, setAfgerondOpen] = useState(false);
   const offertes = werkLijsten.filter(l => projectStatus(l) === "offerte" && !l.project.afgerond)
@@ -368,6 +368,15 @@ export function Overzicht({ openWerkplanning, afwezigheden = [], openAfwezigheid
 
         <p style={S.sectieKop}>Overzetten</p>
         <div style={S.kaart}>
+          <button style={S.rij} onClick={openRecent}>
+            <span style={{ fontSize: 17, width: 18, textAlign: "center" }}>↩️</span>
+            <span style={{ flex: 1 }}>
+              <span style={{ fontSize: 15 }}>Recent afgevinkt</span>
+              <span style={{ display: "block", fontSize: 12, color: C.muted, marginTop: 2 }}>Per ongeluk afgevinkt? Zet het hier terug (laatste 14 dagen)</span>
+            </span>
+            {recentAantal > 0 && <span style={{ fontSize: 13, color: C.muted }}>{recentAantal}</span>}
+            <ChevronRight size={16} color={C.licht} />
+          </button>
           <button style={{ ...S.rij, borderBottom: "none" }} onClick={openImport}>
             <Upload size={18} color={C.groen} />
             <span style={{ flex: 1 }}>

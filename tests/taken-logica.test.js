@@ -211,4 +211,25 @@ test("vrijdag → maandag", L.volgendeWerkdag("2026-11-27") === "2026-11-30");
 test("zaterdag/zondag → maandag", L.volgendeWerkdag("2026-11-28") === "2026-11-30" && L.volgendeWerkdag("2026-11-29") === "2026-11-30");
 test("donderdag → vrijdag", L.volgendeWerkdag("2026-11-26") === "2026-11-27");
 
+sectie("Recent afgevinkt + terugzetten");
+{
+  const nu = Date.parse("2026-11-30T12:00:00");
+  const dag = 86400000;
+  const a = L.vinkTaak({ id: "a", name: "Offerte sturen", checked: false, dueDate: "2026-11-30" }, { nu });
+  test("afvinken zet voltooidOp", a.checked && a.voltooidOp === nu);
+  const h = L.vinkTaak({ id: "h", name: "Weekrapport", checked: false, dueDate: "2026-11-30", herinnering: "2026-11-30T09:00", herhaling: { freq: "week", interval: 1 } }, { nu, vandaag: "2026-11-30" });
+  test("herhaling rolt door en onthoudt de vorige keer", !h.checked && h.dueDate === "2026-12-07" && h.vorigeKeer.dueDate === "2026-11-30");
+  const oud = { id: "o", name: "Oud", checked: true, voltooidOp: nu - 20 * dag };
+  const open = { id: "x", name: "Open", checked: false };
+  const lijst = { id: "L", name: "Werk", items: [a, h, oud, open, { ...a, id: "b", voltooidOp: nu - 2 * dag }] };
+  const r = L.recentAfgevinkt([{ ruimte: "werk", lijst }], { nu, dagen: 14 });
+  test("alleen de laatste 14 dagen, nieuwste eerst", r.map(x => x.item.id).join() === "a,h,b");
+  test("herhaling gemarkeerd", r[1].herhalend === true);
+  const t1 = L.zetTaakTerug(a, { nu });
+  test("afgevinkte taak weer open", !t1.checked && t1.voltooidOp === null);
+  const t2 = L.zetTaakTerug(h, { nu });
+  test("herhaling terug naar de vorige keer", t2.dueDate === "2026-11-30" && t2.herinnering === "2026-11-30T09:00" && !t2.vorigeKeer);
+  test("open taak blijft gelijk", L.zetTaakTerug(open) === open);
+}
+
 samenvatting();
