@@ -199,4 +199,58 @@ if (ExcelJS) {
   test("kostenplafond voor 20% marge", plafond);
   test("bestandsnaam", L.kostenBestandsnaam(o, "Häcker keukens") === "Kostenoverzicht_9780_Hacker_keukens.xlsx");
 }
-samenvatting();
+
+sectie("Kostenoverzicht — Excel weer inlezen (zonder bestand)");
+{
+  const kop = [, "Post", "Omschrijving", "Aantal", "Eenheid", "Prijs", "Begroot", "Werkelijk"];
+  const rij = (naam, aantal, werk, lev, bet, opm, eig, sl) => { const r = []; r[1] = naam; r[3] = aantal; r[7] = werk; r[10] = lev; r[11] = bet; r[12] = opm; r[13] = eig; r[16] = sl; return r; };
+  const kopje = (naam) => { const r = []; r[1] = naam; r[6] = { formula: "SUM(F6:F7)", result: 100 }; return r; };
+  const k0 = o.kopjes[0], k1 = o.kopjes[1];
+  const rijen = [[], [, "KOSTENOVERZICHT"], [], [], kop,
+    kopje(k0.naam), rij(k0.posten[0].naam, 1, null, "", "", "", "nee", "0.0"),
+    kopje(k1.naam), rij(k1.posten[0].naam, 1, { formula: "x", result: 1750 }, "Rental BV", "Ja", "factuur 123", "nee", "1.0"),
+    [, "TOTAAL EXCL. BTW"], rij("Rommel", 1, 5, "", "", "", "", "9.9")];
+  const gel = L.leesKostenRijen(rijen);
+  test("leest postrijen, stopt bij totaal", gel.length === 2 && gel[1].sleutel === "1.0");
+  test("formule-resultaat als bedrag", gel[1].werkelijk === 1750);
+  test("betaald genormaliseerd (Ja → ja)", gel[1].betaald === "ja");
+  const u = L.kostenUitExcel(o, gel, { werkelijk: { "0.0": 400 }, auto: {}, eigen: new Set(), details: {} });
+  test("leeg gemaakt werkelijk wordt gewist", u.werkelijk["0.0"] === undefined);
+  test("nieuw werkelijk overgenomen", u.werkelijk["1.0"] === 1750);
+  test("leverancier/betaald/opmerking overgenomen", u.details["1.0"].leverancier === "Rental BV" && u.details["1.0"].opmerking === "factuur 123");
+  test("wijzigingen opgesomd", u.wijzigingen.length === 2 && u.wijzigingen[1].wat.includes("betaald: ja"));
+  const zelfde = L.kostenUitExcel(o, gel, { werkelijk: { "1.0": 1750 }, eigen: new Set(), details: { "1.0": { leverancier: "Rental BV", betaald: "ja", opmerking: "factuur 123" } } });
+  test("niets veranderd → geen wijzigingen", zelfde.wijzigingen.length === 0);
+  const auto = L.kostenUitExcel(o, gel.slice(1), { auto: { "1.0": 1750 }, details: { "1.0": { leverancier: "Rental BV", betaald: "ja", opmerking: "factuur 123" } } });
+  test("bedrag gelijk aan automatisch (🔗) → niet als handmatig opgeslagen", auto.werkelijk["1.0"] === undefined);
+  const zonderSleutel = L.leesKostenRijen(rijen.map(r => { const x = [...r]; x[16] = undefined; return x; }));
+  test("ouder bestand zonder sleutelkolom: tellen per kopje", zonderSleutel.map(r => r.sleutel).join() === "0.0,1.0");
+  let fout = ""; try { L.kostenUitExcel(o, [{ sleutel: "0.0", naam: "Iets heel anders" }]); } catch (e) { fout = e.message; }
+  test("bestand van een andere offerte wordt geweigerd", fout === "andere offerte");
+  let fout2 = ""; try { L.leesKostenRijen([[, "Hallo"]]); } catch (e) { fout2 = e.message; }
+  test("geen kostenoverzicht herkend", fout2 === "geen kostenoverzicht");
+}
+
+(async () => {
+  if (ExcelJS) {
+    sectie("Kostenoverzicht — heen en terug via een echt Excel-bestand");
+    const wb = L.maakKostenWerkboek(o, ExcelJS, { werkelijk: { "1.0": 1800 }, details: { "1.0": { leverancier: "Camerahuur", betaald: "deels", opmerking: "rest na draaidag" } } });
+    const ws = wb.worksheets[0];
+    let camRij = 0; ws.eachRow((r, n) => { if (r.getCell(16).value === "1.0") camRij = n; });
+    test("sleutel in verborgen kolom P", camRij > 0 && ws.getColumn(16).hidden === true);
+    test("leverancier/betaald/opmerking uit de app", ws.getCell(`J${camRij}`).value === "Camerahuur" && ws.getCell(`K${camRij}`).value === "deels");
+    // Gebruiker past het bestand aan in Excel
+    const terug = new ExcelJS.Workbook();
+    await terug.xlsx.load(await wb.xlsx.writeBuffer());
+    const t = terug.worksheets[0];
+    t.getCell(`G${camRij}`).value = 1650; t.getCell(`K${camRij}`).value = "ja";
+    const opnieuw = new ExcelJS.Workbook();
+    await opnieuw.xlsx.load(await terug.xlsx.writeBuffer());
+    const rijen = []; opnieuw.worksheets[0].eachRow({ includeEmpty: true }, (r, n) => { rijen[n - 1] = r.values; });
+    const u = L.kostenUitExcel(o, L.leesKostenRijen(rijen), { werkelijk: { "1.0": 1800 }, eigen: L.eigenPostSleutels(o), details: { "1.0": { leverancier: "Camerahuur", betaald: "deels", opmerking: "rest na draaidag" } } });
+    test("aangepast bedrag terug in de app", u.werkelijk["1.0"] === 1650);
+    test("betaald → ja", u.details["1.0"].betaald === "ja");
+    test("alleen die post gewijzigd", u.wijzigingen.length === 1 && u.wijzigingen[0].sleutel === "1.0");
+  }
+  samenvatting();
+})();

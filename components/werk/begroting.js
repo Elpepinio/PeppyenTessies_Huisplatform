@@ -1,4 +1,4 @@
-import { compacteSpecificatie, eigenPostSleutels, inzichtenVoorOfferte, kostenBestandsnaam, leesOfferte, maakKostenWerkboek, postNaamSleutel, regelsUitOffertePdf, specificatieStand, werkelijkUitBezetting } from "../../lib/offerte-pdf-logica";
+import { compacteSpecificatie, eigenPostSleutels, inzichtenVoorOfferte, kostenBestandsnaam, kostenUitExcel, leesKostenRijen, leesOfferte, maakKostenWerkboek, postNaamSleutel, regelsUitOffertePdf, specificatieStand, werkelijkUitBezetting } from "../../lib/offerte-pdf-logica";
 import { offerteVersies, vergelijkOffertes } from "../../lib/offerte-versies-logica";
 import { laadPdfjs } from "../../lib/pdf-worker";
 import { kostenPlafond, leesBedragInvoer, margeStatus, onderdeelVan, prijsTekst, projectBegroting } from "../../lib/projecten-logica";
@@ -123,12 +123,64 @@ export async function deelOfDownload(buf, naam, { delen = false, meld } = {}) {
   meld?.("⬇︎ Excel gedownload");
 }
 
-export async function downloadKostenoverzicht(spec, werkelijk, { projectNaam, klantNaam, delen, meld, marge, eigen }) {
+export async function downloadKostenoverzicht(spec, werkelijk, { projectNaam, klantNaam, delen, meld, marge, eigen, details }) {
   try {
     const ExcelJS = (await import("exceljs")).default;
-    const wb = maakKostenWerkboek(spec, ExcelJS, { projectNaam, klantNaam, werkelijk: werkelijk || {}, marge: marge ? { minimum: marge.minimum, doel: marge.doel } : undefined, eigen });
+    const wb = maakKostenWerkboek(spec, ExcelJS, { projectNaam, klantNaam, werkelijk: werkelijk || {}, marge: marge ? { minimum: marge.minimum, doel: marge.doel } : undefined, eigen, details: details || {} });
     await deelOfDownload(await wb.xlsx.writeBuffer(), kostenBestandsnaam(spec, projectNaam), { delen, meld });
   } catch (e) { console.error(e); meld?.("⚠️ Excel maken mislukt"); }
+}
+
+// Een (in Excel bijgewerkt) kostenoverzicht inlezen → rijen voor kostenUitExcel.
+export async function leesKostenExcelBestand(file) {
+  const ExcelJS = (await import("exceljs")).default;
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(await file.arrayBuffer());
+  const ws = wb.getWorksheet("Kostenoverzicht") || wb.worksheets[0];
+  const rijen = [];
+  ws.eachRow({ includeEmpty: true }, (r, n) => { rijen[n - 1] = r.values; });
+  return leesKostenRijen(rijen);
+}
+
+function KostenExcelInlezen({ spec, huidig, toepassen }) {
+  const ref = useRef(null);
+  const [voorstel, setVoorstel] = useState(null);
+  const [fout, setFout] = useState(null);
+  const [bezig, setBezig] = useState(false);
+  async function kies(file) {
+    if (!file) return;
+    setBezig(true); setFout(null); setVoorstel(null);
+    try { setVoorstel(kostenUitExcel(spec, await leesKostenExcelBestand(file), huidig)); }
+    catch (e) {
+      console.error(e);
+      setFout(e?.message === "andere offerte" ? "Dit kostenoverzicht hoort bij een andere offerte."
+        : e?.message === "geen kostenoverzicht" ? "Geen kostenoverzicht gevonden (download het eerst uit de app)." : "Dit bestand kon niet worden gelezen.");
+    } finally { setBezig(false); }
+  }
+  return (
+    <div style={{ marginTop: 6 }}>
+      <button type="button" disabled={bezig} onClick={() => ref.current?.click()} style={{ ...S.knop(C.bg, C.groen), border: `1px solid ${C.rand2}`, width: "100%", padding: "8px 10px", fontSize: 13 }}>
+        {bezig ? "Excel lezen…" : "📥 Bijgewerkt Excel inlezen"}
+      </button>
+      <input ref={ref} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Kostenoverzicht Excel" style={{ display: "none" }} onChange={e => { kies(e.target.files?.[0]); e.target.value = ""; }} />
+      {fout && <p style={{ ...S.hint, color: C.rood }}>{fout}</p>}
+      {voorstel && (
+        <div style={{ marginTop: 8, background: "#FFF8DC", borderRadius: 12, padding: 10, fontSize: 13, lineHeight: 1.5 }}>
+          {voorstel.wijzigingen.length === 0
+            ? <p style={{ margin: 0 }}>✓ Niets nieuws: de app en het bestand zijn gelijk.</p>
+            : <>
+              <strong>{voorstel.wijzigingen.length} {voorstel.wijzigingen.length === 1 ? "post" : "posten"} gewijzigd in Excel:</strong>
+              {voorstel.wijzigingen.slice(0, 8).map(w => <div key={w.sleutel} style={{ fontSize: 12 }}>• {w.naam}: {w.wat.join(", ")}</div>)}
+              {voorstel.wijzigingen.length > 8 && <div style={{ fontSize: 12, color: C.muted }}>… en nog {voorstel.wijzigingen.length - 8}</div>}
+            </>}
+          <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+            <button style={{ ...S.knop(C.bg, C.tekst), padding: "7px 12px", fontSize: 13 }} onClick={() => setVoorstel(null)}>{voorstel.wijzigingen.length ? "Annuleer" : "Sluiten"}</button>
+            {voorstel.wijzigingen.length > 0 && <button style={{ ...S.knop(), flex: 1, padding: "7px 12px", fontSize: 13 }} onClick={() => { toepassen(voorstel); setVoorstel(null); }}>Overnemen in de app</button>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function OffertePdfKnop({ onGelezen, label = "📄 Offerte-PDF inlezen", stijl = {} }) {
@@ -178,7 +230,7 @@ export function SpecificatieBlok({ lijst, klantNaam, zetProject, meld, vulPlekke
   const md = useContext(MargeContext);
   const kanDelen = typeof navigator !== "undefined" && !!navigator.canShare;
   const zetSpec = (nieuw) => {
-    zetProject({ offerte: { ...(lijst.project.offerte || {}), specificatie: compacteSpecificatie(nieuw), werkelijk: {}, ...(o.bedrag == null ? { bedrag: nieuw.totaal } : {}) } });
+    zetProject({ offerte: { ...(lijst.project.offerte || {}), specificatie: compacteSpecificatie(nieuw), werkelijk: {}, details: {}, ...(o.bedrag == null ? { bedrag: nieuw.totaal } : {}) } });
     meld?.(`📄 ${nieuw.aantalPosten} posten ingelezen — ${euro(nieuw.totaal)}`);
   };
   if (!spec) return <div style={{ marginTop: 10 }}><OffertePdfKnop onGelezen={zetSpec} /></div>;
@@ -198,6 +250,20 @@ export function SpecificatieBlok({ lijst, klantNaam, zetProject, meld, vulPlekke
     if (bedrag == null) delete w[sleutel]; else w[sleutel] = bedrag;
     zetProject({ offerte: { ...(lijst.project.offerte || {}), werkelijk: w } });
   };
+  const details = o.details || {};
+  const zetDetail = (sleutel, patch) => {
+    const huidigD = lijst.project.offerte?.details || {};
+    const d = { ...(huidigD[sleutel] || {}), ...patch };
+    const nieuw = { ...huidigD };
+    if (d.leverancier || d.betaald || d.opmerking) nieuw[sleutel] = d; else delete nieuw[sleutel];
+    zetProject({ offerte: { ...(lijst.project.offerte || {}), details: nieuw } });
+  };
+  const neemExcelOver = (v) => {
+    const huidigO = lijst.project.offerte || {};
+    zetProject({ offerte: { ...huidigO, werkelijk: v.werkelijk, details: v.details, eigen: { ...(huidigO.eigen || {}), ...v.eigen } } });
+    meld?.(`📥 ${v.wijzigingen.length} ${v.wijzigingen.length === 1 ? "post" : "posten"} bijgewerkt uit Excel`);
+  };
+  const exportOpties = { projectNaam: lijst.name, klantNaam, meld, marge: md, eigen, details };
   const status = margeStatus(st.margeIngevuldPct, md);
   const kleur = status ? MARGE_KLEUR[status] : C.groen;
   return (
@@ -210,8 +276,8 @@ export function SpecificatieBlok({ lijst, klantNaam, zetProject, meld, vulPlekke
         <ChevronDown size={15} color={C.licht} style={{ transform: open ? "none" : "rotate(-90deg)" }} />
       </button>
       <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
-        <button style={{ ...S.knop(), flex: 1, padding: "8px 10px", fontSize: 13 }} onClick={() => downloadKostenoverzicht(spec, werkelijkAlles, { projectNaam: lijst.name, klantNaam, meld, marge: md, eigen })}>⬇︎ Kostenoverzicht (Excel)</button>
-        {kanDelen && <button style={{ ...S.knop(C.bg, C.groen), border: `1px solid ${C.rand2}`, padding: "8px 10px", fontSize: 13 }} onClick={() => downloadKostenoverzicht(spec, werkelijkAlles, { projectNaam: lijst.name, klantNaam, delen: true, meld, marge: md, eigen })}>📤 Delen</button>}
+        <button style={{ ...S.knop(), flex: 1, padding: "8px 10px", fontSize: 13 }} onClick={() => downloadKostenoverzicht(spec, werkelijkAlles, exportOpties)}>⬇︎ Kostenoverzicht (Excel)</button>
+        {kanDelen && <button style={{ ...S.knop(C.bg, C.groen), border: `1px solid ${C.rand2}`, padding: "8px 10px", fontSize: 13 }} onClick={() => downloadKostenoverzicht(spec, werkelijkAlles, { ...exportOpties, delen: true })}>📤 Delen</button>}
       </div>
       {(() => {
         const iz = inzichtenVoorOfferte(spec, md.inzichten || []);
@@ -236,12 +302,14 @@ export function SpecificatieBlok({ lijst, klantNaam, zetProject, meld, vulPlekke
           {st.kopjes.map((k, ki) => (
             <div key={ki} style={{ borderTop: `1px solid ${C.rand}` }}>
               <button onClick={() => setKopOpen(kopOpen === ki ? null : ki)} style={{ ...S.rij, padding: "7px 0", borderBottom: "none", gap: 0 }}>
-                <span style={{ flex: 1, fontSize: 13, fontWeight: 700, minWidth: 0 }}>{k.naam}{k.ingevuld > 0 && <span style={{ fontWeight: 400, color: C.muted }}> · {k.ingevuld}/{k.posten.length}</span>}</span>
+                <span style={{ flex: 1, fontSize: 13, fontWeight: 700, minWidth: 0 }}>{k.naam}{k.ingevuld > 0 && <span style={{ fontWeight: 400, color: C.muted }}> · {k.ingevuld}/{k.posten.length}</span>}
+                  {(() => { const b = k.posten.filter(pp => details[pp.sleutel]?.betaald === "ja").length; return b > 0 ? <span style={{ fontWeight: 400, color: C.groen }}> · {b} betaald</span> : null; })()}</span>
                 <span style={{ width: 84, textAlign: "right", fontSize: 13 }}>{euro(k.begroot)}</span>
                 <span style={{ width: 84, textAlign: "right", fontSize: 13, color: k.verschil == null ? C.licht : k.verschil < 0 ? C.rood : C.groen }}>{k.werkelijk == null ? "—" : euro(k.werkelijk)}</span>
               </button>
               {kopOpen === ki && k.posten.map(pp => (
-                <SpecPostRegel key={pp.sleutel} post={pp} handmatig={(o.werkelijk || {})[pp.sleutel] != null} auto={auto[pp.sleutel]} zet={(b) => zetWerkelijk(pp.sleutel, b)} zetEigen={(v) => zetEigen(pp, v)} />
+                <SpecPostRegel key={pp.sleutel} post={pp} handmatig={(o.werkelijk || {})[pp.sleutel] != null} auto={auto[pp.sleutel]} zet={(b) => zetWerkelijk(pp.sleutel, b)} zetEigen={(v) => zetEigen(pp, v)}
+                  detail={details[pp.sleutel] || {}} zetDetail={(patch) => zetDetail(pp.sleutel, patch)} />
               ))}
             </div>
           ))}
@@ -252,7 +320,8 @@ export function SpecificatieBlok({ lijst, klantNaam, zetProject, meld, vulPlekke
             <div style={{ display: "flex" }}><span style={{ flex: 1 }}>Verwachte kosten</span><strong>{euro(st.prognose)}</strong></div>
             <div style={{ display: "flex", fontWeight: 700 }}><span style={{ flex: 1 }}>Verwachte winst (minimaal)</span><span>{euro(st.winst)} · {String(st.winstPct).replace(".", ",")}%</span></div>
           </div>
-          <p style={S.hint}>Tik op een kopje om per post de werkelijke kosten in te vullen. 🔗 = automatisch uit de namen en prijsafspraken. <strong>Eigen</strong> = werk dat je zelf doet: dat kost niets extra en telt als winst (tik om te wisselen; de app onthoudt het per postnaam). Nog niet ingevulde inkoop telt voorzichtig als "kost wat begroot is".</p>
+          <KostenExcelInlezen spec={spec} huidig={{ werkelijk: o.werkelijk || {}, auto, eigen, details }} toepassen={neemExcelOver} />
+          <p style={S.hint}>De app is leidend: hier staat altijd de actuele stand, de Excel is een momentopname om te delen. Toch in Excel gewerkt? Lees het bestand hierboven weer in. Tik op een kopje om per post de werkelijke kosten in te vullen, en op een post voor leverancier, betaald en opmerking. 🔗 = automatisch uit de namen en prijsafspraken. <strong>Eigen</strong> = werk dat je zelf doet: dat kost niets extra en telt als winst (tik om te wisselen; de app onthoudt het per postnaam). Nog niet ingevulde inkoop telt voorzichtig als "kost wat begroot is".</p>
           <OffertePdfKnop label="📄 Andere PDF inlezen" stijl={{ marginTop: 8, padding: "7px 10px", fontSize: 13 }}
             onGelezen={(nieuw) => { if (!Object.keys(o.werkelijk || {}).length || window.confirm("De ingevulde werkelijke kosten worden gewist. Doorgaan?")) zetSpec(nieuw); }} />
         </div>
@@ -299,25 +368,55 @@ export function NacalculatieBlok({ n }) {
   );
 }
 
-export function SpecPostRegel({ post, zet, handmatig = false, auto, zetEigen }) {
+const BETAALD_STIJL = { ja: ["✓ betaald", "#2D6A4F"], deels: ["½ deels betaald", "#C97D0C"], nee: ["nog niet betaald", "#B5483B"] };
+export function SpecPostRegel({ post, zet, handmatig = false, auto, zetEigen, detail = {}, zetDetail }) {
   const begin = handmatig && post.werkelijk != null ? String(post.werkelijk).replace(".", ",") : "";
   const [w, setW] = useState(begin);
+  const [open, setOpen] = useState(false);
+  const [lev, setLev] = useState(detail.leverancier || "");
+  const [opm, setOpm] = useState(detail.opmerking || "");
   useEffect(() => setW(begin), [post.sleutel, handmatig]);
+  useEffect(() => { setLev(detail.leverancier || ""); setOpm(detail.opmerking || ""); }, [post.sleutel, detail.leverancier, detail.opmerking]);
   const verschil = post.werkelijk != null ? post.totaal - post.werkelijk : null;
+  const bet = BETAALD_STIJL[detail.betaald];
   return (
+    <div>
     <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 0 4px 10px", fontSize: 12 }}>
       <button onClick={() => zetEigen?.(!post.eigen)} aria-label={`${post.naam}: ${post.eigen ? "eigen werk" : "inkoop"}`} aria-pressed={post.eigen}
         style={{ fontSize: 10, fontWeight: 700, borderRadius: 999, padding: "2px 6px", border: `1px solid ${post.eigen ? C.groen : C.rand2}`, background: post.eigen ? C.groen : "transparent", color: post.eigen ? "#fff" : C.muted, cursor: "pointer", fontFamily: "inherit", flexShrink: 0 }}>
         {post.eigen ? "eigen" : "inkoop"}
       </button>
-      <span style={{ flex: 1, minWidth: 0 }}>
+      <button onClick={() => zetDetail && setOpen(!open)} aria-expanded={open} aria-label={`${post.naam}: leverancier, betaald en opmerking`}
+        style={{ flex: 1, minWidth: 0, background: "none", border: "none", padding: 0, textAlign: "left", fontFamily: "inherit", fontSize: 12, color: C.tekst, cursor: zetDetail ? "pointer" : "default" }}>
         {post.naam}
         <span style={{ display: "block", color: C.muted, fontSize: 11 }}>{post.aantal} {post.eenheid} × {euro(post.prijs)}{verschil ? ` · ${verschil > 0 ? "−" : "+"}${euro(Math.abs(verschil))}` : ""}</span>
-      </span>
+        {(detail.leverancier || bet || detail.opmerking) && (
+          <span style={{ display: "block", fontSize: 11 }}>
+            {detail.leverancier && <span style={{ color: C.muted }}>{detail.leverancier}</span>}
+            {bet && <span style={{ color: bet[1], fontWeight: 700 }}>{detail.leverancier ? " · " : ""}{bet[0]}</span>}
+            {detail.opmerking && <span style={{ color: C.muted }}> · 💬</span>}
+          </span>
+        )}
+      </button>
       <span style={{ width: 74, textAlign: "right" }}>{euro(post.totaal)}</span>
       <input value={w} inputMode="decimal" placeholder={auto != null ? `🔗 ${Number(auto).toLocaleString("nl-NL", { maximumFractionDigits: 2 })}` : "€"} aria-label={`Werkelijk ${post.naam}`} onChange={e => setW(e.target.value)}
         onBlur={() => { const b = w.trim() === "" ? null : leesBedragInvoer(w); if (b !== (handmatig ? post.werkelijk : null)) zet(b); }}
         style={{ ...S.inp, padding: "5px 6px", fontSize: 13, width: 84, textAlign: "right", background: "#FFF8DC" }} />
+    </div>
+    {open && zetDetail && (
+      <div style={{ margin: "0 0 8px 10px", padding: 8, background: "#fff", borderRadius: 10, border: `1px solid ${C.rand}`, display: "grid", gap: 6, fontSize: 12 }}>
+        <input value={lev} onChange={e => setLev(e.target.value)} onBlur={() => lev.trim() !== (detail.leverancier || "") && zetDetail({ leverancier: lev.trim() })}
+          placeholder="Leverancier / naam" aria-label={`Leverancier ${post.naam}`} style={{ ...S.inp, padding: "6px 8px", fontSize: 13 }} />
+        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+          <span style={{ color: C.muted }}>Betaald:</span>
+          {["nee", "deels", "ja"].map(v => (
+            <button key={v} aria-pressed={detail.betaald === v} onClick={() => zetDetail({ betaald: detail.betaald === v ? "" : v })} style={{ ...S.chip(detail.betaald === v), padding: "4px 10px", fontSize: 12 }}>{v}</button>
+          ))}
+        </div>
+        <input value={opm} onChange={e => setOpm(e.target.value)} onBlur={() => opm.trim() !== (detail.opmerking || "") && zetDetail({ opmerking: opm.trim() })}
+          placeholder="Opmerking (bv. factuurnummer)" aria-label={`Opmerking ${post.naam}`} style={{ ...S.inp, padding: "6px 8px", fontSize: 13 }} />
+      </div>
+    )}
     </div>
   );
 }
