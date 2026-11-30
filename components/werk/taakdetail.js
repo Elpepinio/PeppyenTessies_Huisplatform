@@ -49,6 +49,10 @@ export function TaakDetail({ ruimte, lijst, taak, ik, klanten, status, meldingen
     return `${vandaag}T${String(d.getHours()).padStart(2, "0")}:00`;
   })();
   const volgendeMaandag = plusDagen(vandaag, ((8 - isoWeekdag(vandaag)) % 7) || 7);
+  const overTweeWeken = plusDagen(volgendeMaandag, 7);
+  const snelleDatums = [["Vandaag", vandaag], [morgenLabel, morgenDag],
+    ...(volgendeMaandag !== morgenDag ? [["Volgende week", volgendeMaandag]] : []), ["Over 2 weken", overTweeWeken]];
+  const datumLabel = (d) => new Date(`${d}T12:00:00`).toLocaleDateString("nl-NL", { weekday: "short", day: "numeric", month: "short" });
   const stappen = taak.substappen || [];
 
   function zetHerhalingPreset(id) {
@@ -133,13 +137,22 @@ export function TaakDetail({ ruimte, lijst, taak, ik, klanten, status, meldingen
         {/* Vervaldatum */}
         <p style={S.label}><CalendarDays size={14} /> Vervaldatum</p>
         <div style={{ display: "flex", gap: 8 }}>
-          <input type="date" style={S.inp} value={taak.dueDate || ""} onChange={e => zet({ dueDate: e.target.value || null })} aria-label="Vervaldatum" />
+          <input type="date" style={{ ...S.inp, cursor: "pointer" }} value={taak.dueDate || ""} onChange={e => zet({ dueDate: e.target.value || null })} aria-label="Vervaldatum"
+            onClick={e => { try { e.currentTarget.showPicker?.(); } catch { /* geen showPicker */ } }} />
           {taak.dueDate && <button style={{ ...S.chip(false), display: "flex", alignItems: "center" }} onClick={() => zet({ dueDate: null })} aria-label="Vervaldatum wissen"><X size={14} /></button>}
         </div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
-          {[["Vandaag", vandaag], [morgenLabel, morgenDag], ...(volgendeMaandag !== morgenDag ? [["Volgende week", volgendeMaandag]] : [])].map(([l, d]) => (
+          {snelleDatums.map(([l, d]) => (
             <button key={l} style={S.chip(taak.dueDate === d)} onClick={() => zet({ dueDate: d })}>{l}</button>
           ))}
+          {/* Eigen datum: opent de kalender (iPhone én computer). */}
+          <label style={{ ...S.chip(!!taak.dueDate && !snelleDatums.some(([, d]) => d === taak.dueDate)), position: "relative", display: "flex", alignItems: "center", gap: 4 }}>
+            📅 {taak.dueDate && !snelleDatums.some(([, d]) => d === taak.dueDate) ? datumLabel(taak.dueDate) : "Kies datum…"}
+            <input type="date" aria-label="Kies een eigen vervaldatum" value={taak.dueDate || ""}
+              onClick={e => { try { e.currentTarget.showPicker?.(); } catch { /* oudere browser: gewone klik */ } }}
+              onChange={e => e.target.value && zet({ dueDate: e.target.value })}
+              style={{ position: "absolute", inset: 0, opacity: 0, width: "100%", cursor: "pointer" }} />
+          </label>
         </div>
 
         {/* Herhaling */}
