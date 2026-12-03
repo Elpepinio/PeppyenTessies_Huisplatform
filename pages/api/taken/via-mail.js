@@ -92,7 +92,7 @@ export default async function handler(req, res) {
   const tekst = schoneTekst(detail.text);
   const taak = nieuweTaak({
     name: slim.titel || onderwerp,
-    dueDate: slim.dueDate, herinnering: slim.herinnering, herhaling: slim.herhaling, belangrijk: slim.belangrijk,
+    dueDate: slim.dueDate, herinnering: slim.herinnering, herhaling: slim.herhaling, belangrijk: slim.belangrijk, ...(slim.ooit ? { ooit: true } : {}),
     note: `✉️ Van ${van}${tekst ? `\n\n${tekst}` : ""}`,
     bron: "mail",
   }, { wie: user });

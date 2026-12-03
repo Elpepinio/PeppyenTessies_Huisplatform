@@ -232,4 +232,24 @@ sectie("Recent afgevinkt + terugzetten");
   test("open taak blijft gelijk", L.zetTaakTerug(open) === open);
 }
 
+sectie("Als er tijd is (taken zonder dag)");
+{
+  const nu = new Date("2026-12-03T10:00:00");
+  const p = (t) => L.ontleedSnelleInvoer(t, chronoNl, nu);
+  const a = p("Harde schijven opruimen als er tijd is");
+  test("'als er tijd is' → ooit, zonder datum", a.ooit === true && a.dueDate === null && a.titel === "Harde schijven opruimen");
+  test("herkend-chip", a.herkend.includes("als er tijd is"));
+  test("'ooit' vooraan", p("ooit website portfolio bijwerken").titel === "Website portfolio bijwerken" && p("ooit website portfolio bijwerken").ooit);
+  test("'als ik tijd heb'", p("Showreel updaten als ik tijd heb").ooit === true);
+  test("'op de plank'", p("Op de plank: lenzen schoonmaken").ooit === true);
+  if (chronoNl) test("datum gaat voor", p("Showreel updaten morgen als er tijd is").ooit === false && !!p("Showreel updaten morgen als er tijd is").dueDate);
+  test("gewone taak niet", p("Offerte sturen").ooit === false);
+  test("woord met ooit erin niet ('nooit')", p("Nooit meer vergeten").ooit === false);
+  test("isOpDePlank: zonder dag", L.isOpDePlank({ ooit: true, checked: false }) === true);
+  test("isOpDePlank: met dag niet meer", L.isOpDePlank({ ooit: true, dueDate: "2026-12-04" }) === false);
+  test("isOpDePlank: afgevinkt niet", L.isOpDePlank({ ooit: true, checked: true }) === false);
+  test("isOpDePlank: vandaag opgepakt → in Mijn dag, niet op de plank", L.isOpDePlank({ ooit: true, mijnDag: "2026-12-03" }, "2026-12-03") === false);
+  test("isInMijnDag na oppakken", L.isInMijnDag({ ooit: true, mijnDag: "2026-12-03", checked: false }, "2026-12-03") === true);
+}
+
 samenvatting();

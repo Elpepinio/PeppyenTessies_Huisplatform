@@ -2,7 +2,7 @@ import { afwezigheidConflicten, komendeAfwezigheden } from "../../lib/afwezighei
 import { leesIntake } from "../../lib/intake-logica";
 import { openVersies } from "../../lib/offerte-versies-logica";
 import { FASES, SOORTEN, offerteStatistiek, projectStatus, projectVoortgang } from "../../lib/projecten-logica";
-import { dagenTussen, groepeerGepland, herhalingLabel, isInMijnDag, normaliseerHerhaling, ontleedSnelleInvoer, planDatum, plusDagen, sorteerTaken, splitsTaken, vandaagStr, volgendeWerkdag } from "../../lib/taken-logica";
+import { dagenTussen, groepeerGepland, herhalingLabel, isInMijnDag, isOpDePlank, normaliseerHerhaling, ontleedSnelleInvoer, planDatum, plusDagen, sorteerTaken, splitsTaken, vandaagStr, volgendeWerkdag } from "../../lib/taken-logica";
 import { DRUKTE, werkbelasting, werkplanningWaarschuwingen } from "../../lib/werkplanning-logica";
 import { AfwezigheidMelding, afwStatus, periodeKort } from "./afwezigheid";
 import { CallsBlok } from "./calls";
@@ -406,6 +406,7 @@ export function TaakRegel({ item, lijst, ruimte, toonLijst, klant, vink, ster, o
   const meta = [];
   if (toonLijst) meta.push(<span key="l">{ruimte === "werk" ? "💼" : "🏠"} {lijst.name}</span>);
   if (item.mijnDag === vandaagStr() && !toonLijst) meta.push(<span key="md">☀️ Mijn dag</span>);
+  if (item.ooit && !item.dueDate && !item.herinnering && !item.checked && item.mijnDag !== vandaagStr()) meta.push(<span key="o">☕ als er tijd is</span>);
   if (item.dueDate) meta.push(<span key="d" style={{ color: verlopen ? C.rood : undefined, fontWeight: verlopen ? 700 : 400 }}>📅 {datumKort(item.dueDate)}</span>);
   if (item.herinnering) meta.push(<span key="h">🔔 {herinneringKort(item.herinnering)}</span>);
   if (normaliseerHerhaling(item.herhaling)) meta.push(<span key="r">🔁 {herhalingLabel(item.herhaling)}</span>);
@@ -466,6 +467,7 @@ export function InvoerBalk({ placeholder, voegToe, chronoRef, boven = null, doel
     else if (voorbeeld?.dueDate) chips.push(`📅 ${datumKort(voorbeeld.dueDate)}`);
   }
   if (voorbeeld?.herhaling) chips.push(`🔁 ${herhalingLabel(voorbeeld.herhaling)}`);
+  if (voorbeeld?.ooit) chips.push("☕ Als er tijd is");
   if (voorbeeld?.belangrijk) chips.push("⭐ Belangrijk");
   const kanUitklappen = !!voegToeNaar && doelen.length > 0;
   const sleutel = (d) => (d ? `${d.ruimte}:${d.listId}` : "");
@@ -479,7 +481,7 @@ export function InvoerBalk({ placeholder, voegToe, chronoRef, boven = null, doel
     const start = standaardDoel && doelen.some(d => sleutel(d) === sleutel(standaardDoel)) ? standaardDoel : doelen[0];
     return {
       doel: sleutel(start), fase: standaardDoel?.fase || "pre", klantId: basisExtra.klantId || "",
-      wanneer: !datum ? "geen" : datum === dag0 ? "vandaag" : datum === morgenVoor(start?.ruimte) ? "morgen" : "datum",
+      wanneer: v?.ooit || (basisExtra.ooit && !v?.dueDate) ? "ooit" : !datum ? "geen" : datum === dag0 ? "vandaag" : datum === morgenVoor(start?.ruimte) ? "morgen" : "datum",
       datum: datum || "", tijd, notitie: "",
     };
   }
@@ -495,9 +497,11 @@ export function InvoerBalk({ placeholder, voegToe, chronoRef, boven = null, doel
         const datum = paneel.wanneer === "vandaag" ? dag0 : paneel.wanneer === "morgen" ? morgenVoor(d.ruimte) : paneel.wanneer === "datum" ? (paneel.datum || null) : null;
         meer.forEach(({ t, v }) => {
           // Een datum/tijd die je bij de taak zelf zegt, gaat vóór de keuze in het paneel.
-          const dueDate = v.dueDate || datum || (paneel.tijd ? dag0 : null);
-          const herinnering = v.herinnering || (dueDate && paneel.tijd ? `${dueDate}T${paneel.tijd}` : null);
-          const extra = { ...basisExtra, dueDate, herinnering };
+          const ooit = !v.dueDate && !v.herinnering && (v.ooit || paneel.wanneer === "ooit");
+          const dueDate = ooit ? null : v.dueDate || datum || (paneel.tijd ? dag0 : null);
+          const herinnering = ooit ? null : v.herinnering || (dueDate && paneel.tijd ? `${dueDate}T${paneel.tijd}` : null);
+          const extra = { ...basisExtra, dueDate, herinnering, ...(ooit ? { ooit: true, mijnDag: null } : {}) };
+          if (!ooit) delete extra.ooit;
           if (v.herhaling) extra.herhaling = v.herhaling;
           if (v.belangrijk) extra.belangrijk = true;
           if (paneel.notitie.trim()) extra.note = paneel.notitie.trim();
@@ -517,9 +521,11 @@ export function InvoerBalk({ placeholder, voegToe, chronoRef, boven = null, doel
     if (paneel && kanUitklappen) {
       const d = doelLijst || doelen[0];
       const datum = paneel.wanneer === "vandaag" ? dag0 : paneel.wanneer === "morgen" ? morgenVoor(d.ruimte) : paneel.wanneer === "datum" ? (paneel.datum || null) : null;
-      const dueDate = datum || (paneel.tijd ? dag0 : null);
+      const ooit = paneel.wanneer === "ooit";
+      const dueDate = ooit ? null : datum || (paneel.tijd ? dag0 : null);
       const titel = (voorbeeld?.titel || tekst).trim();
-      const extra = { ...basisExtra, dueDate, herinnering: dueDate && paneel.tijd ? `${dueDate}T${paneel.tijd}` : null };
+      const extra = { ...basisExtra, dueDate, herinnering: dueDate && paneel.tijd ? `${dueDate}T${paneel.tijd}` : null, ...(ooit ? { ooit: true, mijnDag: null } : {}) };
+      if (!ooit) delete extra.ooit;
       if (voorbeeld?.herhaling) extra.herhaling = voorbeeld.herhaling;
       if (voorbeeld?.belangrijk) extra.belangrijk = true;
       if (paneel.notitie.trim()) extra.note = paneel.notitie.trim();
@@ -650,8 +656,8 @@ export function InvoerBalk({ placeholder, voegToe, chronoRef, boven = null, doel
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <span style={{ fontSize: 12, color: C.muted, width: 58, flexShrink: 0 }}>Wanneer</span>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", flex: 1, minWidth: 0 }}>
-                {[["geen", "Geen"], ["vandaag", "Vandaag"], ["morgen", (doelLijst?.ruimte === "werk" && morgenVoor("werk") !== plusDagen(dag0, 1)) ? "Maandag" : "Morgen"]].map(([k, l]) => (
-                  <button key={k} style={kleinAan(paneel.wanneer === k)} onClick={() => setPaneel(p => ({ ...p, wanneer: k, ...(k === "geen" ? { tijd: "" } : {}) }))}>{l}</button>
+                {[["geen", "Geen"], ["vandaag", "Vandaag"], ["morgen", (doelLijst?.ruimte === "werk" && morgenVoor("werk") !== plusDagen(dag0, 1)) ? "Maandag" : "Morgen"], ["ooit", "☕ Als er tijd is"]].map(([k, l]) => (
+                  <button key={k} style={kleinAan(paneel.wanneer === k)} onClick={() => setPaneel(p => ({ ...p, wanneer: k, ...(k === "geen" || k === "ooit" ? { tijd: "" } : {}) }))}>{l}</button>
                 ))}
                 <label style={{ ...kleinAan(paneel.wanneer === "datum"), display: "flex", alignItems: "center", gap: 4, position: "relative" }}>
                   📅 {paneel.wanneer === "datum" && paneel.datum ? datumKort(paneel.datum) : "Datum…"}
@@ -743,6 +749,15 @@ export function SlimOverzicht({ id, regels, alleRegels, ruimteFilter, setRuimteF
         && ((planDatum(r.item) && planDatum(r.item) <= plusDagen(vandaag, 3)) || r.item.belangrijk)).slice(0, 12)
     : [];
   const datumTekst = new Date().toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long" });
+  // "Als er tijd is": taken zonder dag. Bij Mijn dag eronder; open zodra alles van vandaag af is.
+  const plank = id === "mijndag"
+    ? alleRegels.filter(r => (ruimteFilter === "alles" || r.ruimte === ruimteFilter) && (!klantFilter || r.item.klantId === klantFilter) && isOpDePlank(r.item, vandaag))
+    : [];
+  const [plankOpen, setPlankOpen] = useState(null); // null = automatisch
+  const plankZichtbaar = plankOpen ?? regels.length === 0;
+  const pakOp = (r) => (
+    <button onClick={() => naarMijnDag(r)} aria-label="Vandaag oppakken" title="Vandaag oppakken (naar Mijn dag)" style={{ ...S.chip(false), padding: "4px 8px", display: "flex", alignItems: "center", gap: 4, fontSize: 12, whiteSpace: "nowrap" }}><Plus size={13} /><Sun size={13} color={C.oranje} /></button>
+  );
 
   return (
     <>
@@ -770,18 +785,40 @@ export function SlimOverzicht({ id, regels, alleRegels, ruimteFilter, setRuimteF
             </div>
           ))
         ) : (
-          regels.length > 0 && <div style={S.kaart}>{sorteerTaken(regels.map(r => ({ ...r.item, __r: r })), id === "belangrijk" ? "vervaldatum" : "handmatig").map(i => regel(i.__r))}</div>
+          regels.length > 0 && <div style={S.kaart}>{sorteerTaken(regels.map(r => ({ ...r.item, __r: r })), id === "belangrijk" ? "vervaldatum" : "handmatig").map(i => (id === "plank"
+            ? <TaakRegel key={`${i.__r.ruimte}-${i.__r.lijst.id}-${i.id}`} item={i} lijst={i.__r.lijst} ruimte={i.__r.ruimte} toonLijst klant={i.__r.ruimte === "werk" ? klantVan(i.klantId) : null}
+                vink={() => vink(i.__r)} ster={() => ster(i.__r)} open={() => openTaak(i.__r)} extraKnop={pakOp(i.__r)} />
+            : regel(i.__r)))}</div>
         )}
+        {id === "plank" && regels.length > 0 && <p style={{ ...S.hint, margin: "0 4px 10px" }}>Taken zonder dag, voor als je dagtaken af zijn. Tik op <Plus size={11} /><Sun size={11} color={C.oranje} /> om er vandaag een op te pakken.</p>}
 
         {regels.length === 0 && (
           <div style={{ textAlign: "center", padding: "40px 20px", color: C.muted }}>
             <Icoon size={34} color={v.kleur} style={{ opacity: 0.5 }} />
             <p style={{ fontSize: 15, marginTop: 10 }}>
-              {id === "mijndag" ? "Niets meer voor vandaag. Voeg iets toe, of kies uit de suggesties." :
+              {id === "mijndag" ? (plank.length ? "Niets (meer) voor vandaag. Tijd over? Pak iets op uit ☕ Als er tijd is hieronder." : "Niets meer voor vandaag. Voeg iets toe, of kies uit de suggesties.") :
+                id === "plank" ? "Nog niets op de plank. Voeg een taak toe zonder dag, of zeg er \"als er tijd is\" bij." :
                 id === "belangrijk" ? "Geen belangrijke taken. Tik op het sterretje bij een taak." :
                   id === "gepland" ? "Geen taken met een datum of herinnering." : "Er is niets aan jou toegewezen."}
             </p>
           </div>
+        )}
+
+        {id === "mijndag" && plank.length > 0 && (
+          <>
+            <button onClick={() => setPlankOpen(!plankZichtbaar)} style={{ ...S.sectieKop, background: "none", border: "none", cursor: "pointer", padding: 0, fontFamily: "inherit" }}>
+              <ChevronDown size={14} style={{ transform: plankZichtbaar ? "none" : "rotate(-90deg)" }} /> ☕ Als er tijd is · {plank.length}
+            </button>
+            {plankZichtbaar && (
+              <div style={S.kaart}>
+                {plank.map(r => (
+                  <TaakRegel key={`p-${r.item.id}`} item={r.item} lijst={r.lijst} ruimte={r.ruimte} toonLijst
+                    klant={r.ruimte === "werk" ? klantVan(r.item.klantId) : null}
+                    vink={() => vink(r)} ster={() => ster(r)} open={() => openTaak(r)} extraKnop={pakOp(r)} />
+                ))}
+              </div>
+            )}
+          </>
         )}
 
         {id === "mijndag" && suggesties.length > 0 && (

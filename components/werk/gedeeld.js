@@ -1,6 +1,6 @@
 import { naarWerkdag } from "../../lib/projecten-logica";
 import { plusDagen, vandaagStr } from "../../lib/taken-logica";
-import { CalendarDays, ChevronDown, Star, Sun, User, X } from "lucide-react";
+import { CalendarDays, Coffee, ChevronDown, Star, Sun, User, X } from "lucide-react";
 import { createContext, useEffect, useRef, useState } from "react";
 
 // Marge-doel (standaard minimaal 20%, streven 25%), overal in de projecten nodig.
@@ -42,6 +42,7 @@ export const SLIM = {
   belangrijk: { label: "Belangrijk", icoon: Star, kleur: C.terra },
   gepland: { label: "Gepland", icoon: CalendarDays, kleur: C.blauw },
   aanmij: { label: "Aan mij toegewezen", icoon: User, kleur: C.groen },
+  plank: { label: "Als er tijd is", icoon: Coffee, kleur: C.terra },
 };
 
 export const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;

@@ -26,7 +26,7 @@ import { eigenPostSleutels, maakNacalculatie, nacalculatieInzichten, vulBezettin
 import { kiesOfferteVersie, synchroniseerPlekken, voegOfferteVersieToe } from "../lib/offerte-versies-logica";
 import { laadPdfjs } from "../lib/pdf-worker";
 import { extrasUitOnderdelen, standaardOpzet, REGEL_ZELF, STANDAARD_SJABLONEN, aanvraagNaarOfferte, bewaarKetenInSjabloon, kiesSjabloon, leesPlanningUitTaken, leidAfhankelijkhedenAf, maakAanvraag, maakLosProject, maakOfferte, maakProjectUitSjabloon, normaliseerDeliverables, normaliseerMarge, offerteAfgewezen, offerteAkkoord, offerteNagevraagd, onthoudContact, onthoudPlanningNamen, pasLeerVoorstellenToe, pasOnderdelenToe, pasOpzetToe, projectStatus, registreerGebruik, schuifKeten, schuifPlanning, synchroniseerBuyoutHerinneringen, tijdMin, vergelijkPlanning, verschuifProject, verwijderVoorganger, voegVoorgangerToe, zetAfhankelijkheid, zetDraaidagen, zetDuur, zetEigenVrijeDagen, zetOfferteDeadline, zetWachtDagen } from "../lib/projecten-logica";
-import { recentAfgevinkt, zetTaakTerug, isInMijnDag, nieuweTaak, normaliseerHerhaling, ontleedSnelleInvoer, planDatum, vandaagStr, vinkTaak } from "../lib/taken-logica";
+import { isOpDePlank, recentAfgevinkt, zetTaakTerug, isInMijnDag, nieuweTaak, normaliseerHerhaling, ontleedSnelleInvoer, planDatum, vandaagStr, vinkTaak } from "../lib/taken-logica";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
@@ -483,7 +483,7 @@ export default function TakenApp() {
     const doel = ruimte === "werk" ? lijstVan("werk", id) : null;
     if (doel?.project?.klantId && !extra.klantId) extra = { ...extra, klantId: doel.project.klantId };
     voegToe(ruimte, id, tekst, extra);
-    meld(`✓ Toegevoegd aan ${label || "de lijst"}${extra?.dueDate ? ` · ${datumKort(extra.dueDate).toLowerCase()}` : ""}`);
+    meld(`✓ Toegevoegd aan ${label || "de lijst"}${extra?.dueDate ? ` · ${datumKort(extra.dueDate).toLowerCase()}` : extra?.ooit ? " · ☕ als er tijd is" : ""}`);
   }
   function standaardLijst(ruimte) {
     const bron = ruimte === "werk" ? werkRef.current?.lists || [] : thuisRef.current.filter(l => l.type === "todo");
@@ -505,6 +505,8 @@ export default function TakenApp() {
       ...extraVelden,
       ...(extraVelden.belangrijk || slim.belangrijk ? { belangrijk: true } : {}),
       ...(slim.dueDate && extraVelden.dueDate ? { dueDate: slim.dueDate } : {}),
+      // "als er tijd is" in de tekst: geen dag, op de plank.
+      ...(slim.ooit ? { ooit: true, dueDate: null, herinnering: null, mijnDag: null } : {}),
     }, { wie: ik });
     zetLijst(ruimte, { ...doel, items: [...(doel.items || []), taak] });
     if (taak.herinnering && meldingen === "uit") meld("🔔 Herinnering gezet — zet meldingen aan op dit toestel om 'm te krijgen");
@@ -555,6 +557,7 @@ export default function TakenApp() {
     if (id === "belangrijk") return basis.filter(r => r.item.belangrijk && !r.item.checked);
     if (id === "aanmij") return basis.filter(r => r.ruimte === "thuis" && r.item.assignedTo === ik && !r.item.checked);
     if (id === "gepland") return basis.filter(r => !r.item.checked && planDatum(r.item));
+    if (id === "plank") return basis.filter(r => isOpDePlank(r.item, vandaag));
     return basis;
   }
   // Aantallen op het overzicht: altijd over thuis én werk samen.
@@ -563,6 +566,7 @@ export default function TakenApp() {
     if (id === "mijndag") return basis.filter(r => isInMijnDag(r.item, vandaag)).length;
     if (id === "belangrijk") return basis.filter(r => r.item.belangrijk && !r.item.checked).length;
     if (id === "aanmij") return basis.filter(r => r.ruimte === "thuis" && r.item.assignedTo === ik && !r.item.checked).length;
+    if (id === "plank") return basis.filter(r => isOpDePlank(r.item, vandaag)).length;
     return basis.filter(r => !r.item.checked && planDatum(r.item)).length;
   };
 
@@ -626,7 +630,7 @@ export default function TakenApp() {
             return { ruimte: r, listId: l ? l.id : null };
           })()}
           basisExtra={{
-            ...(weergave.id === "mijndag" ? { mijnDag: vandaag } : weergave.id === "belangrijk" ? { belangrijk: true } : weergave.id === "aanmij" ? { assignedTo: ik } : weergave.id === "gepland" ? { dueDate: vandaag } : {}),
+            ...(weergave.id === "mijndag" ? { mijnDag: vandaag } : weergave.id === "belangrijk" ? { belangrijk: true } : weergave.id === "aanmij" ? { assignedTo: ik } : weergave.id === "gepland" ? { dueDate: vandaag } : weergave.id === "plank" ? { ooit: true } : {}),
             ...(klantFilter ? { klantId: klantFilter } : {}),
           }}
           terug={() => setWeergave({ soort: "overzicht" })}
@@ -640,7 +644,8 @@ export default function TakenApp() {
             const extra = weergave.id === "mijndag" ? { mijnDag: vandaag }
               : weergave.id === "belangrijk" ? { belangrijk: true }
               : weergave.id === "aanmij" ? { assignedTo: ik }
-              : weergave.id === "gepland" ? { dueDate: vandaag } : {};
+              : weergave.id === "gepland" ? { dueDate: vandaag }
+              : weergave.id === "plank" ? { ooit: true } : {};
             if (ruimte === "werk" && klantFilter) extra.klantId = klantFilter;
             voegToe(ruimte, lijst.id, tekst, extra);
           }}

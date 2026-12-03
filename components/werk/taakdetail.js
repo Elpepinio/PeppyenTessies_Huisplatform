@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 // ════════════════════════════════════════════════════════════════════
 // TAAKDETAIL
 // ════════════════════════════════════════════════════════════════════
-export function TaakDetail({ ruimte, lijst, taak, ik, klanten, status, meldingen, zetMeldingenAan, vandaag, thuisLijsten, werkLijsten, werkStaat, sluit, zet, vink, verwijder, verplaats, nieuweKlant, contacten = [], onthoud, wijzigLaatste }) {
+export function TaakDetail({ ruimte, lijst, taak, ik, klanten, status, meldingen, zetMeldingenAan, vandaag, thuisLijsten, werkLijsten, werkStaat, sluit, zet: zetRuw, vink, verwijder, verplaats, nieuweKlant, contacten = [], onthoud, wijzigLaatste }) {
   const [naam, setNaam] = useState(taak.name);
   const [notitie, setNotitie] = useState(taak.note || "");
   const [stap, setStap] = useState("");
@@ -26,6 +26,8 @@ export function TaakDetail({ ruimte, lijst, taak, ik, klanten, status, meldingen
   naamRef.current = naam;
   const taakNaamRef = useRef(taak.name);
   taakNaamRef.current = taak.name;
+  // Krijgt een taak "als er tijd is" toch een dag of herinnering, dan gaat hij van de plank.
+  const zet = (p) => zetRuw((p.dueDate || p.herinnering) && taak.ooit ? { ...p, ooit: false } : p);
   const zetRef = useRef(zet);
   zetRef.current = zet;
   const bewaarTitel = () => { const n = naamRef.current.replace(/\s+/g, " ").trim(); if (n && n !== taakNaamRef.current) zetRef.current({ name: n }); };
@@ -153,6 +155,10 @@ export function TaakDetail({ ruimte, lijst, taak, ik, klanten, status, meldingen
               onChange={e => e.target.value && zet({ dueDate: e.target.value })}
               style={{ position: "absolute", inset: 0, opacity: 0, width: "100%", cursor: "pointer" }} />
           </label>
+          {(() => {
+            const opPlank = !!taak.ooit && !taak.dueDate && !taak.herinnering;
+            return <button style={S.chip(opPlank)} aria-pressed={opPlank} onClick={() => zet(opPlank ? { ooit: false } : { ooit: true, dueDate: null, herinnering: null, mijnDag: null })}>☕ Als er tijd is</button>;
+          })()}
         </div>
 
         {/* Herhaling */}
