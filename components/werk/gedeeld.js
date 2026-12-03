@@ -42,7 +42,7 @@ export const SLIM = {
   belangrijk: { label: "Belangrijk", icoon: Star, kleur: C.terra },
   gepland: { label: "Gepland", icoon: CalendarDays, kleur: C.blauw },
   aanmij: { label: "Aan mij toegewezen", icoon: User, kleur: C.groen },
-  plank: { label: "Als er tijd is", icoon: Coffee, kleur: C.terra },
+  plank: { label: "Algemene taken – als er tijd is", icoon: Coffee, kleur: C.terra },
 };
 
 export const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;

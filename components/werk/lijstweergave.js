@@ -796,7 +796,7 @@ export function SlimOverzicht({ id, regels, alleRegels, ruimteFilter, setRuimteF
           <div style={{ textAlign: "center", padding: "40px 20px", color: C.muted }}>
             <Icoon size={34} color={v.kleur} style={{ opacity: 0.5 }} />
             <p style={{ fontSize: 15, marginTop: 10 }}>
-              {id === "mijndag" ? (plank.length ? "Niets (meer) voor vandaag. Tijd over? Pak iets op uit ☕ Als er tijd is hieronder." : "Niets meer voor vandaag. Voeg iets toe, of kies uit de suggesties.") :
+              {id === "mijndag" ? (plank.length ? "Niets (meer) voor vandaag. Tijd over? Pak iets op uit ☕ Algemene taken hieronder." : "Niets meer voor vandaag. Voeg iets toe, of kies uit de suggesties.") :
                 id === "plank" ? "Nog niets op de plank. Voeg een taak toe zonder dag, of zeg er \"als er tijd is\" bij." :
                 id === "belangrijk" ? "Geen belangrijke taken. Tik op het sterretje bij een taak." :
                   id === "gepland" ? "Geen taken met een datum of herinnering." : "Er is niets aan jou toegewezen."}
@@ -807,7 +807,7 @@ export function SlimOverzicht({ id, regels, alleRegels, ruimteFilter, setRuimteF
         {id === "mijndag" && plank.length > 0 && (
           <>
             <button onClick={() => setPlankOpen(!plankZichtbaar)} style={{ ...S.sectieKop, background: "none", border: "none", cursor: "pointer", padding: 0, fontFamily: "inherit" }}>
-              <ChevronDown size={14} style={{ transform: plankZichtbaar ? "none" : "rotate(-90deg)" }} /> ☕ Als er tijd is · {plank.length}
+              <ChevronDown size={14} style={{ transform: plankZichtbaar ? "none" : "rotate(-90deg)" }} /> ☕ Algemene taken – als er tijd is · {plank.length}
             </button>
             {plankZichtbaar && (
               <div style={S.kaart}>
