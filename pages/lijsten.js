@@ -2,7 +2,8 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { rolHerhalendeTaakDoor, normaliseerHerhaling, volgendeHerhalingsDatum, herhalingLabel } from "../lib/taken-logica";
-import { Plus, Check, CheckCheck, X, ChevronLeft, RotateCcw, Star, Sparkles, Pencil, Trash2, Eye, EyeOff, History, Settings, MoreHorizontal, Camera } from "lucide-react";
+import { Plus, Check, CheckCheck, X, ChevronLeft, RotateCcw, Star, Sparkles, Pencil, Trash2, Eye, EyeOff, History, Settings, MoreHorizontal, Camera, ChevronUp, ChevronDown, Link2 } from "lucide-react";
+import { sorteerOpPrio, volgendePrio, verschuifPrio, normLink, linkLabel } from "../lib/cadeau-logica";
 
 // ---- Constanten ----
 const UNITS = ["stuks", "g", "kg", "ml", "l", "pak"];
@@ -49,8 +50,8 @@ const LIJST_SJABLONEN = [
     { id: "vrienden", label: "Vrienden", icon: "👫" },
     { id: "overig",   label: "Overig",   icon: "🎁" },
   ], items: [
-    { cat: "pepijn",   name: "Cadeau idee 1", amount: 1, unit: "stuks", status: "Idee", budget: "" },
-    { cat: "tessa",    name: "Cadeau idee 1", amount: 1, unit: "stuks", status: "Idee", budget: "" },
+    { cat: "pepijn",   name: "Cadeau idee 1", amount: 1, unit: "stuks", status: "Idee", budget: "", prio: 1 },
+    { cat: "tessa",    name: "Cadeau idee 1", amount: 1, unit: "stuks", status: "Idee", budget: "", prio: 1 },
   ]},
   { naam: "Klussenlijst", icon: "🔧", categorieen: [
     { id: "binnen", label: "Binnen", icon: "🏠" },
@@ -563,6 +564,8 @@ export default function LijstenApp() {
   const [editNoteId, setEditNoteId] = useState(null);
   const [editNoteText, setEditNoteText] = useState("");
   const [editFotoId, setEditFotoId] = useState(null);
+  const [editLink, setEditLink] = useState("");
+  const [newLink, setNewLink] = useState("");
   const [bekijkFoto, setBekijkFoto] = useState(null); // { fotoId, naam, note }
   const [newFotoId, setNewFotoId] = useState(null);
 
@@ -672,6 +675,7 @@ export default function LijstenApp() {
       amount: item.amount || 1, unit: item.unit || "stuks",
       checked: false, inCart: false, note: "",
       status: item.status || null, budget: item.budget || null,
+      ...(item.prio ? { prio: item.prio } : {}),
       addedAt: Date.now(),
     })) || [];
     const newList = {
@@ -769,7 +773,7 @@ export default function LijstenApp() {
   const isCadeau = activeList?.type === "cadeau";
   const isTodo = activeList?.type === "todo";
 
-  function addItem(name, categoryId, amount, unit, note, status, budget, fotoId) {
+  function addItem(name, categoryId, amount, unit, note, status, budget, fotoId, link) {
     if (!name.trim() || !activeListId) return;
     // Opmerking/foto van de vorige keer dat je dit product kocht onthouden.
     const vorige = activeList?.history?.[name.trim().toLowerCase()];
@@ -787,13 +791,16 @@ export default function LijstenApp() {
         checked: false, inCart: false,
         note: note || "", status: status || null, budget: budget || null,
         ...(fotoId ? { fotoId } : {}),
+        ...(normLink(link) ? { link: normLink(link) } : {}),
+        // Cadeaulijst: nieuw cadeau komt onderaan de volgorde van die persoon.
+        ...(l.type === "cadeau" ? { prio: volgendePrio(l.items, categoryId || l.categories[0]?.id) } : {}),
         dueDate: null, assignedTo: null, herhaling: null, substappen: [], belangrijk: false,
         addedAt: Date.now(), addedBy: huidigeGebruiker,
         lastActionBy: huidigeGebruiker, lastActionAt: Date.now(),
       }],
     }));
     setNewProduct(""); setNewAmount(1); setNewUnit("stuks");
-    setNewNote(""); setNewBudget(""); setNewStatus("Idee"); setNewFotoId(null);
+    setNewNote(""); setNewBudget(""); setNewStatus("Idee"); setNewFotoId(null); setNewLink("");
     setShowAdd(false);
   }
 
@@ -935,7 +942,8 @@ export default function LijstenApp() {
 
   // Opmerking + foto bewaren, ook in het productgeheugen (history), zodat
   // ze terugkomen als je het product later opnieuw toevoegt.
-  function bewaarDetails(itemId, note, fotoId) {
+  function bewaarDetails(itemId, note, fotoId, link) {
+    const schoneLink = normLink(link);
     let oudFoto = null;
     updateList(activeListId, l => {
       const item = l.items.find(i => i.id === itemId);
@@ -943,7 +951,7 @@ export default function LijstenApp() {
       oudFoto = item.fotoId || null;
       const key = item.name.toLowerCase();
       const history = l.history?.[key] ? { ...l.history, [key]: { ...l.history[key], note, fotoId: fotoId || null } } : l.history;
-      return { ...l, history, items: l.items.map(i => (i.id === itemId ? { ...i, note, fotoId: fotoId || null } : i)) };
+      return { ...l, history, items: l.items.map(i => (i.id === itemId ? { ...i, note, fotoId: fotoId || null, link: schoneLink || null } : i)) };
     });
     // Vervangen/verwijderde foto opruimen als niets er nog naar verwijst.
     if (oudFoto && oudFoto !== fotoId) {
@@ -951,7 +959,12 @@ export default function LijstenApp() {
       if (!nogGebruikt) verwijderFotoOpServer(oudFoto);
     }
   }
-  function openDetails(item) { setEditNoteId(item.id); setEditNoteText(item.note || ""); setEditFotoId(item.fotoId || null); }
+  function openDetails(item) { setEditNoteId(item.id); setEditNoteText(item.note || ""); setEditFotoId(item.fotoId || null); setEditLink(item.link || ""); }
+  // Cadeaulijst: volgorde binnen een persoon ("top" = favoriet).
+  function verschuifCadeau(itemId, richting) {
+    updateList(activeListId, l => ({ ...l, items: verschuifPrio(l.items, itemId, richting) }));
+    if (richting === "top") showToast("⭐ Favoriet cadeau");
+  }
   function sluitDetails() {
     // Nieuw geüploade foto die niet bewaard wordt → weer weg.
     const item = activeList?.items.find(i => i.id === editNoteId);
@@ -1387,7 +1400,7 @@ export default function LijstenApp() {
     const grouped = activeList.categories
       .map(cat => ({
         cat,
-        items: toepassenSortering(teGroeperen.filter(i => i.category === cat.id)),
+        items: isCadeau ? sorteerOpPrio(teGroeperen.filter(i => i.category === cat.id)) : toepassenSortering(teGroeperen.filter(i => i.category === cat.id)),
       }))
       .filter(g => g.items.length > 0);
 
@@ -1420,7 +1433,7 @@ export default function LijstenApp() {
           <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.5)", zIndex: 100, display: "flex", alignItems: "flex-end" }} onClick={sluitDetails}>
             <div data-testid="details-sheet" style={{ background: "#FFFFFF", width: "100%", padding: "20px 20px 36px", borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: "90vh", overflowY: "auto", boxSizing: "border-box" }} onClick={e => e.stopPropagation()}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-                <p style={{ margin: 0, fontWeight: 700, fontSize: 15 }}>📝 Opmerking & foto · {activeList?.items.find(i => i.id === editNoteId)?.name}</p>
+                <p style={{ margin: 0, fontWeight: 700, fontSize: 15 }}>📝 Opmerking, foto & link · {activeList?.items.find(i => i.id === editNoteId)?.name}</p>
                 <button onClick={sluitDetails} aria-label="Sluiten"
                   style={{ background: "none", border: "none", cursor: "pointer", padding: 4 }}>
                   <X size={18} color="#B8B2A8" />
@@ -1428,6 +1441,9 @@ export default function LijstenApp() {
               </div>
               <textarea style={{ ...S.inp, height: 70, resize: "none", fontSize: 16 }} value={editNoteText} aria-label="Opmerking"
                 onChange={e => setEditNoteText(e.target.value)} placeholder="Bijv. let op: twee kleuren blauw op de verpakking" />
+              <input style={{ ...S.inp, marginTop: 10, fontSize: 16 }} value={editLink} aria-label="Link" inputMode="url" autoCapitalize="off" autoCorrect="off"
+                onChange={e => setEditLink(e.target.value)} placeholder="🔗 Link naar de winkel (optioneel) — plak hier de webpagina" />
+              {editLink.trim() && !normLink(editLink) && <p style={{ margin: "4px 2px 0", fontSize: 12, color: "#B44A3C" }}>Dit lijkt geen webadres.</p>}
               <div style={{ marginTop: 12, display: "flex", gap: 12, alignItems: "flex-start" }}>
                 {editFotoId && (
                   <FotoMini fotoId={editFotoId} naam="dit product" grootte={96}
@@ -1441,7 +1457,7 @@ export default function LijstenApp() {
               </div>
               <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
                 <button style={{ ...S.btn("#E4DCCB", "#2D2A26"), flex: 1 }} onClick={sluitDetails}>Annuleer</button>
-                <button style={{ ...S.btn(), flex: 2 }} onClick={() => { bewaarDetails(editNoteId, editNoteText.trim(), editFotoId); setEditNoteId(null); showToast("✅ Opgeslagen — ook voor de volgende keer"); }}>Opslaan</button>
+                <button style={{ ...S.btn(), flex: 2 }} onClick={() => { bewaarDetails(editNoteId, editNoteText.trim(), editFotoId, editLink); setEditNoteId(null); showToast("✅ Opgeslagen — ook voor de volgende keer"); }}>Opslaan</button>
               </div>
             </div>
           </div>
@@ -1796,12 +1812,25 @@ export default function LijstenApp() {
 
                       {isCadeau ? (
                         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                          {(() => {
+                            const rang = items.findIndex(x => x.id === item.id) + 1;
+                            return rang === 1
+                              ? <span title="Favoriet cadeau" style={{ fontSize: 11, fontWeight: 700, padding: "2px 7px", borderRadius: 8, background: "#C97D0C1F", color: "#A5650A" }}>⭐ Favoriet</span>
+                              : <button title="Maak favoriet" aria-label={`${item.name}: maak favoriet`} onClick={() => verschuifCadeau(item.id, "top")}
+                                  style={{ fontSize: 11, fontWeight: 700, padding: "2px 7px", borderRadius: 8, background: "#EFE9DC", color: "#8C8576", border: "none", cursor: "pointer", fontFamily: "inherit" }}>#{rang}</button>;
+                          })()}
                           <select style={{ ...S.unitSelect, fontSize: 11 }} value={item.status || "Idee"}
                             onChange={e => updateItem(item.id, { status: e.target.value })}>
                             {CADEAU_STATUSSEN.map(s => <option key={s} value={s}>{s}</option>)}
                           </select>
                           <input style={{ ...S.unitSelect, width: 70, fontSize: 11 }} placeholder="Budget €"
                             value={item.budget || ""} onChange={e => updateItem(item.id, { budget: e.target.value })} />
+                          {item.link && (
+                            <a href={item.link} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}
+                              style={{ fontSize: 11, fontWeight: 600, padding: "2px 7px", borderRadius: 8, background: "#2D4A3E14", color: "#2D4A3E", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 3, maxWidth: 130, overflow: "hidden", whiteSpace: "nowrap" }}>
+                              <Link2 size={11} /> {linkLabel(item.link)}
+                            </a>
+                          )}
                         </div>
                       ) : isTodo ? (
                         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginTop: 2 }}>
@@ -1848,13 +1877,28 @@ export default function LijstenApp() {
                           📝 {item.note}
                         </span>
                       ) : null}
+                      {item.link && !isCadeau && (
+                        <a href={item.link} target="_blank" rel="noopener noreferrer" style={{ fontSize: 11, color: "#2D4A3E", display: "inline-flex", alignItems: "center", gap: 3, textDecoration: "none" }}>
+                          <Link2 size={11} /> {linkLabel(item.link)}
+                        </a>
+                      )}
                     </div>
 
                     {/* Acties */}
                     <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                       <button style={S.iconBtn} aria-label="Opmerking & foto" title="Opmerking & foto" onClick={() => openDetails(item)}>
-                        {!isTodo && !isCadeau && !item.note && !item.fotoId ? <Camera size={13} color="#D8D0BF" /> : <Pencil size={13} color={item.note || item.fotoId ? "#C86E4A" : "#D8D0BF"} />}
+                        {!isTodo && !item.note && !item.fotoId && !item.link ? <Camera size={13} color="#D8D0BF" /> : <Pencil size={13} color={item.note || item.fotoId || item.link ? "#C86E4A" : "#D8D0BF"} />}
                       </button>
+                      {isCadeau && items.length > 1 && (
+                        <>
+                          <button style={{ ...S.iconBtn, opacity: items[0]?.id === item.id ? 0.3 : 1 }} aria-label={`${item.name} hoger`} title="Hoger (meer favoriet)" disabled={items[0]?.id === item.id} onClick={() => verschuifCadeau(item.id, "op")}>
+                            <ChevronUp size={14} color="#8C8576" />
+                          </button>
+                          <button style={{ ...S.iconBtn, opacity: items[items.length - 1]?.id === item.id ? 0.3 : 1 }} aria-label={`${item.name} lager`} title="Lager" disabled={items[items.length - 1]?.id === item.id} onClick={() => verschuifCadeau(item.id, "neer")}>
+                            <ChevronDown size={14} color="#8C8576" />
+                          </button>
+                        </>
+                      )}
                       {isTodo && (
                         <button style={S.iconBtn} title="Taakdetails" onClick={() => setTaakDetailId(item.id)}>
                           <MoreHorizontal size={14} color="#8C8576" />
@@ -1971,7 +2015,7 @@ export default function LijstenApp() {
               <>
                 <input autoFocus style={{ ...S.inp, marginBottom: 10 }} placeholder="Naam"
                   value={newProduct} onChange={e => setNewProduct(e.target.value)}
-                  onKeyDown={e => e.key === "Enter" && addItem(newProduct, newCategory || defaultCatId, newAmount, newUnit, newNote, newStatus, newBudget, newFotoId)} />
+                  onKeyDown={e => e.key === "Enter" && addItem(newProduct, newCategory || defaultCatId, newAmount, newUnit, newNote, newStatus, newBudget, newFotoId, newLink)} />
 
                 {isCadeau ? (
                   <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
@@ -2004,7 +2048,11 @@ export default function LijstenApp() {
 
                 <input style={{ ...S.inp, marginBottom: 10, fontSize: 16 }} placeholder="📝 Opmerking (optioneel) — bv. let op: twee kleuren blauw"
                   value={newNote} onChange={e => setNewNote(e.target.value)} />
-                {!isTodo && !isCadeau && (
+                {isCadeau && (
+                  <input style={{ ...S.inp, marginBottom: 10, fontSize: 16 }} placeholder="🔗 Link naar de winkel (optioneel)" aria-label="Link" inputMode="url" autoCapitalize="off" autoCorrect="off"
+                    value={newLink} onChange={e => setNewLink(e.target.value)} />
+                )}
+                {!isTodo && (
                   <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 12 }}>
                     {newFotoId && <FotoMini fotoId={newFotoId} naam={newProduct || "product"} grootte={52} onOpen={() => setBekijkFoto({ fotoId: newFotoId, naam: newProduct || "Product", note: newNote })} />}
                     <FotoKiezer compact fotoId={newFotoId} onFoto={(id) => { if (newFotoId) verwijderFotoOpServer(newFotoId); setNewFotoId(id); }} />
@@ -2022,7 +2070,7 @@ export default function LijstenApp() {
                 </div>
                 <div style={{ display: "flex", gap: 10 }}>
                   <button style={{ ...S.btn("#E4DCCB", "#2D2A26"), flex: 1 }} onClick={() => setShowAdd(false)}>Annuleer</button>
-                  <button style={{ ...S.btn(), flex: 2 }} onClick={() => addItem(newProduct, newCategory || defaultCatId, newAmount, newUnit, newNote, newStatus, newBudget, newFotoId)}>Toevoegen</button>
+                  <button style={{ ...S.btn(), flex: 2 }} onClick={() => addItem(newProduct, newCategory || defaultCatId, newAmount, newUnit, newNote, newStatus, newBudget, newFotoId, newLink)}>Toevoegen</button>
                 </div>
               </>
             )}
