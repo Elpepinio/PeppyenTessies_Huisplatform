@@ -26,7 +26,7 @@ import { eigenPostSleutels, maakNacalculatie, nacalculatieInzichten, vulBezettin
 import { kiesOfferteVersie, synchroniseerPlekken, voegOfferteVersieToe } from "../lib/offerte-versies-logica";
 import { laadPdfjs } from "../lib/pdf-worker";
 import { extrasUitOnderdelen, standaardOpzet, REGEL_ZELF, STANDAARD_SJABLONEN, aanvraagNaarOfferte, bewaarKetenInSjabloon, kiesSjabloon, leesPlanningUitTaken, leidAfhankelijkhedenAf, maakAanvraag, maakLosProject, maakOfferte, maakProjectUitSjabloon, normaliseerDeliverables, normaliseerMarge, offerteAfgewezen, offerteAkkoord, offerteNagevraagd, onthoudContact, onthoudPlanningNamen, pasLeerVoorstellenToe, pasOnderdelenToe, pasOpzetToe, projectStatus, registreerGebruik, schuifKeten, schuifPlanning, synchroniseerBuyoutHerinneringen, tijdMin, vergelijkPlanning, verschuifProject, verwijderVoorganger, voegVoorgangerToe, zetAfhankelijkheid, zetDraaidagen, zetDuur, zetEigenVrijeDagen, zetOfferteDeadline, zetWachtDagen } from "../lib/projecten-logica";
-import { isOpDePlank, recentAfgevinkt, zetTaakTerug, isInMijnDag, nieuweTaak, normaliseerHerhaling, ontleedSnelleInvoer, planDatum, vandaagStr, vinkTaak } from "../lib/taken-logica";
+import { rondHerhalingAf, isOpDePlank, recentAfgevinkt, zetTaakTerug, isInMijnDag, nieuweTaak, normaliseerHerhaling, ontleedSnelleInvoer, planDatum, vandaagStr, vinkTaak } from "../lib/taken-logica";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
@@ -255,10 +255,10 @@ export default function TakenApp() {
     return k.id;
   }
 
-  function meld(tekst, ongedaan = null) {
-    setToast({ tekst, ongedaan });
+  function meld(tekst, ongedaan = null, extra = null) {
+    setToast({ tekst, ongedaan, extra });
     clearTimeout(meld.t);
-    meld.t = setTimeout(() => setToast(null), ongedaan ? 5000 : 2600);
+    meld.t = setTimeout(() => setToast(null), extra ? 8000 : ongedaan ? 5000 : 2600);
   }
 
   // ── Laden + elke 5 s verversen (behalve vlak na een eigen wijziging) ──
@@ -394,16 +394,26 @@ export default function TakenApp() {
     const i = l?.items?.find(x => x.id === itemId);
     if (!i) return;
     const herhalend = !i.checked && normaliseerHerhaling(i.herhaling);
+    // Helemaal klaar: afvinken en de herhaling stoppen (vanaf het item van vóór het doorrollen).
+    const helemaalKlaar = { label: "Helemaal klaar", actie: () => { wijzigTaak(ruimte, listId, itemId, () => rondHerhalingAf(i, { wie: ik })); meld(`✓ ${i.name.length > 32 ? i.name.slice(0, 31) + "…" : i.name} — herhaling gestopt`, () => wijzigTaak(ruimte, listId, itemId, () => i)); } };
     if (i.offerteNavraag && !i.checked) {
+      // Alleen zolang de offerte nog openstaat is afvinken "nagevraagd" (volgende
+      // navraag over een week). In een lopend/afgerond project: gewoon klaar.
+      if (projectStatus(l) !== "offerte") {
+        wijzigTaak(ruimte, listId, itemId, () => rondHerhalingAf(i, { wie: ik }));
+        meld(`✓ ${i.name.length > 32 ? i.name.slice(0, 31) + "…" : i.name}`, () => wijzigTaak(ruimte, listId, itemId, () => i));
+        return;
+      }
       // Offerte nagevraagd → volgende navraag over een week (of de gekozen periode).
       wijzigLijst(ruimte, listId, l => offerteNagevraagd({ ...l, items: l.items.map(x => (x.id === itemId ? vinkTaak(x, { wie: ik, vandaag }) : x)) }, vandaag));
-      meld(`📨 Genoteerd — volgende keer navragen: ${datumKort(vinkTaak(i, { vandaag }).dueDate)}`, () => wijzigLijst(ruimte, listId, () => l));
+      meld(`📨 Genoteerd — volgende keer navragen: ${datumKort(vinkTaak(i, { vandaag }).dueDate)}`, () => wijzigLijst(ruimte, listId, () => l),
+        { label: "Stop met navragen", actie: () => { wijzigLijst(ruimte, listId, () => ({ ...l, items: l.items.map(x => (x.id === itemId ? rondHerhalingAf(x, { wie: ik }) : x)) })); meld("📨 Navragen gestopt — de offerte blijft open tot akkoord of afwijzing", () => wijzigLijst(ruimte, listId, () => l)); } });
       return;
     }
     wijzigTaak(ruimte, listId, itemId, x => vinkTaak(x, { wie: ik, vandaag }));
     // Per ongeluk afgevinkt? Even "Ongedaan maken" (en later via Recent afgevinkt).
     const terug = () => wijzigTaak(ruimte, listId, itemId, x => ({ ...x, ...zetTaakTerug(x, { wie: ik }) }));
-    if (herhalend) meld(`🔁 Klaar — volgende keer: ${datumKort(vinkTaak(i, { vandaag }).dueDate || vinkTaak(i, { vandaag }).herinnering?.slice(0, 10))}`, terug);
+    if (herhalend) meld(`🔁 Klaar — volgende keer: ${datumKort(vinkTaak(i, { vandaag }).dueDate || vinkTaak(i, { vandaag }).herinnering?.slice(0, 10))}`, terug, helemaalKlaar);
     else if (!i.checked) meld(`✓ ${i.name.length > 32 ? i.name.slice(0, 31) + "…" : i.name}`, terug);
   }
   function verwijderTaak(ruimte, listId, itemId) {
@@ -722,6 +732,9 @@ export default function TakenApp() {
           sluit={() => setDetail(null)}
           zet={(velden) => zetVelden(detail.ruimte, detail.listId, detail.itemId, velden)}
           vink={() => vink(detail.ruimte, detail.listId, detail.itemId)}
+          rondAf={() => { const l = lijstVan(detail.ruimte, detail.listId); const i = l?.items?.find(x => x.id === detail.itemId); if (!i) return;
+            wijzigTaak(detail.ruimte, detail.listId, detail.itemId, () => rondHerhalingAf(i, { wie: ik }));
+            meld(`✓ ${i.name.length > 32 ? i.name.slice(0, 31) + "…" : i.name} — afgerond, komt niet meer terug`, () => wijzigTaak(detail.ruimte, detail.listId, detail.itemId, () => i)); }}
           verwijder={() => verwijderTaak(detail.ruimte, detail.listId, detail.itemId)}
           verplaats={(naar) => verplaatsTaak(detail, naar)}
           nieuweKlant={maakKlant}
@@ -1095,9 +1108,10 @@ export default function TakenApp() {
       )}
 
       {toast && (
-        <div role="status" style={{ position: "fixed", left: "50%", bottom: 96, transform: "translateX(-50%)", background: C.tekst, color: "#FAF6F0", borderRadius: 14, padding: "10px 14px", fontSize: 14, zIndex: 300, display: "flex", gap: 12, alignItems: "center", maxWidth: "calc(100% - 32px)", boxShadow: "0 8px 24px rgba(0,0,0,.2)" }}>
-          <span>{toast.tekst}</span>
-          {toast.ongedaan && <button style={{ ...S.knop("transparent", "#F2C9B4"), padding: 0 }} onClick={() => { toast.ongedaan(); setToast(null); }}>Ongedaan maken</button>}
+        <div role="status" style={{ position: "fixed", left: "50%", bottom: 96, transform: "translateX(-50%)", background: C.tekst, color: "#FAF6F0", borderRadius: 14, padding: "10px 14px", fontSize: 14, zIndex: 300, display: "flex", flexWrap: "wrap", rowGap: 6, columnGap: 16, alignItems: "center", maxWidth: "calc(100% - 32px)", width: toast.extra ? "max-content" : undefined, boxShadow: "0 8px 24px rgba(0,0,0,.2)" }}>
+          <span style={toast.extra ? { flex: "1 1 100%" } : undefined}>{toast.tekst}</span>
+          {toast.ongedaan && <button style={{ ...S.knop("transparent", "#F2C9B4"), padding: 0, whiteSpace: "nowrap" }} onClick={() => { toast.ongedaan(); setToast(null); }}>Ongedaan maken</button>}
+          {toast.extra && <button style={{ ...S.knop("transparent", "#B8E0C8"), padding: 0, whiteSpace: "nowrap" }} onClick={() => { const a = toast.extra.actie; setToast(null); a(); }}>{toast.extra.label}</button>}
         </div>
       )}
     </div>

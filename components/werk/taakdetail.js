@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 // ════════════════════════════════════════════════════════════════════
 // TAAKDETAIL
 // ════════════════════════════════════════════════════════════════════
-export function TaakDetail({ ruimte, lijst, taak, ik, klanten, status, meldingen, zetMeldingenAan, vandaag, thuisLijsten, werkLijsten, werkStaat, sluit, zet: zetRuw, vink, verwijder, verplaats, nieuweKlant, contacten = [], onthoud, wijzigLaatste }) {
+export function TaakDetail({ ruimte, lijst, taak, ik, klanten, status, meldingen, zetMeldingenAan, vandaag, thuisLijsten, werkLijsten, werkStaat, sluit, zet: zetRuw, vink, rondAf, verwijder, verplaats, nieuweKlant, contacten = [], onthoud, wijzigLaatste }) {
   const [naam, setNaam] = useState(taak.name);
   const [notitie, setNotitie] = useState(taak.note || "");
   const [stap, setStap] = useState("");
@@ -168,6 +168,11 @@ export function TaakDetail({ ruimte, lijst, taak, ik, klanten, status, meldingen
             <button key={id} style={S.chip(id === "aangepast" ? (presetId === "aangepast" || aangepast) : presetId === id && !aangepast)} onClick={() => zetHerhalingPreset(id)}>{l}</button>
           ))}
         </div>
+        {(h || taak.offerteNavraag) && !taak.checked && rondAf && (
+          <button onClick={rondAf} style={{ ...S.knop(C.bg, C.groen), border: `1px solid ${C.rand2}`, width: "100%", marginTop: 8, padding: "9px 12px", fontSize: 14 }}>
+            ✓ {taak.offerteNavraag ? "Klaar met navragen (niet meer terugzetten)" : "Helemaal afronden — herhaling stoppen"}
+          </button>
+        )}
         {(aangepast || presetId === "aangepast") && h && (
           <div style={{ background: C.bg, borderRadius: 12, padding: 12, marginTop: 8 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>

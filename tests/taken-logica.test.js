@@ -252,4 +252,21 @@ sectie("Als er tijd is (taken zonder dag)");
   test("isInMijnDag na oppakken", L.isInMijnDag({ ooit: true, mijnDag: "2026-12-03", checked: false }, "2026-12-03") === true);
 }
 
+sectie("Herhalende taak helemaal afronden");
+{
+  const nu = Date.parse("2026-12-07T09:00:00");
+  const orig = { id: "h", name: "Weekrapport", checked: false, dueDate: "2026-12-07", herhaling: { freq: "week", interval: 1 } };
+  const klaar = L.rondHerhalingAf(orig, { wie: "Pepijn", nu });
+  test("afgevinkt en geen herhaling meer", klaar.checked && klaar.herhaling === null && klaar.voltooidOp === nu);
+  test("datum blijft die van deze keer", klaar.dueDate === "2026-12-07");
+  test("verschijnt in Recent afgevinkt", L.recentAfgevinkt([{ ruimte: "werk", lijst: { id: "L", items: [klaar] } }], { nu }).length === 1);
+  const terug = L.zetTaakTerug(klaar, { nu });
+  test("terugzetten herstelt de herhaling", !terug.checked && terug.herhaling.freq === "week" && !terug.gestopteHerhaling);
+  const nav = { id: "n", name: "Offerte navragen: X", checked: false, offerteNavraag: true, herhaling: { freq: "week", interval: 1 } };
+  const navKlaar = L.rondHerhalingAf(nav, { nu });
+  test("navraag afgerond: niet meer als navraag gezien", navKlaar.checked && navKlaar.offerteNavraag === false);
+  test("navraag terugzetten → weer navraag", L.zetTaakTerug(navKlaar, { nu }).offerteNavraag === true);
+  test("doorgerolde vorigeKeer wordt niet meegenomen", !L.rondHerhalingAf({ ...orig, vorigeKeer: { op: 1 } }).vorigeKeer);
+}
+
 samenvatting();
