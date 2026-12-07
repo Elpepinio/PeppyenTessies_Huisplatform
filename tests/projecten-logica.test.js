@@ -651,4 +651,27 @@ sectie("Sjabloonstap Grading wordt Grading bij externe partij");
   test("met de stappen voor de externe grader", gr[0].substappen.length === 4);
 }
 
+sectie("Vervallen stap 'Footage inladen' opruimen");
+{
+  test("niet meer in de standaardsjablonen", !P.STANDAARD_SJABLONEN.some(t => t.stappen.some(st => /inladen/i.test(st.tekst))));
+  const sjabloon = { id: "eigen", naam: "Eigen", stappen: [
+    { id: "g-draai", tekst: "Draaidagen" },
+    { id: "g-inladen", tekst: "Footage inladen, syncen en ordenen", na: [{ stapId: "g-draai", dagen: 2 }] },
+    { id: "g-offline", tekst: "Offline montage", na: [{ stapId: "g-inladen", dagen: 1 }] }] };
+  const lijst = { id: "L", items: [
+    { id: "d", name: "Draaidagen", sjabloonStapId: "g-draai", checked: false },
+    { id: "i", name: "Footage inladen, syncen en ordenen", sjabloonStapId: "g-inladen", checked: false, voorgangers: [{ id: "d", dagen: 2 }] },
+    { id: "o", name: "Offline montage", sjabloonStapId: "g-offline", checked: false, voorgangers: [{ id: "i", dagen: 1 }] }] };
+  const klaar = { id: "K", items: [{ id: "x", name: "Footage inladen en ordenen", sjabloonStapId: "k-inladen", checked: true }] };
+  const { data, gewijzigd } = P.ruimVervallenStappenOp({ sjablonen: [sjabloon], lists: [lijst, klaar] });
+  test("gewijzigd gemeld", gewijzigd === true);
+  test("stap uit opgeslagen sjabloon", !data.sjablonen[0].stappen.some(st => st.id === "g-inladen"));
+  test("sjabloon-keten overbrugd (montage wacht op draaidag, 3 dagen)", JSON.stringify(data.sjablonen[0].stappen.find(st => st.id === "g-offline").na) === JSON.stringify([{ stapId: "g-draai", dagen: 3 }]));
+  test("open taak weg uit project", !data.lists[0].items.some(i => i.id === "i"));
+  test("taak-keten overbrugd", JSON.stringify(data.lists[0].items.find(i => i.id === "o").voorgangers) === JSON.stringify([{ id: "d", dagen: 3 }]));
+  test("afgevinkte blijft als geschiedenis", data.lists[1].items.length === 1);
+  const tweede = P.ruimVervallenStappenOp(data);
+  test("tweede keer: niets meer te doen", tweede.gewijzigd === false && tweede.data === data);
+}
+
 samenvatting();

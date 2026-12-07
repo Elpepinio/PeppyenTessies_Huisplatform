@@ -5,6 +5,7 @@
 import { werkContext, leesWerkData, schrijfWerkData } from "../../../lib/werk-opslag";
 import { voegLijstenSamen } from "../../../lib/taken-logica";
 import { synchroniseerHerinneringen } from "../../../lib/herinneringen";
+import { ruimVervallenStappenOp } from "../../../lib/projecten-logica";
 
 export const config = { api: { bodyParser: { sizeLimit: "4mb" } } };
 
@@ -16,7 +17,10 @@ export default async function handler(req, res) {
 
   try {
     if (req.method === "GET") {
-      const data = await leesWerkData(ctx.slug);
+      const gelezen = await leesWerkData(ctx.slug);
+      // Eenmalig opruimen: uit de workflow gehaalde sjabloonstappen.
+      const { data, gewijzigd } = ruimVervallenStappenOp(gelezen);
+      if (gewijzigd) await schrijfWerkData(ctx.slug, data);
       return res.status(200).json(data);
     }
 
